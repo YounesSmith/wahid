@@ -16,20 +16,46 @@
   var room = ''; try { room = (new URLSearchParams(location.search).get('r') || '').toUpperCase(); } catch (e) {}
   var myName = ls('wh_name') || '';
   var myPhoto = ls('wh_photo') || '';
+  // photo : l'élément est ajouté à la page (sinon certains iPhone ne renvoient rien),
+  // l'image est réduite à 140 px pour partir vite, et elle s'affiche tout de suite
+  var photoState = '', photoTry = null;
   function takePhoto(cb) {
-    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'user');
+    var old = document.getElementById('photoInput'); if (old) old.parentNode.removeChild(old);
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'user'); inp.id = 'photoInput';
+    inp.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(inp);
     inp.onchange = function () {
       var f = inp.files && inp.files[0]; if (!f) return;
+      photoState = 'prep'; if (cb.busy) cb.busy();
       var url = URL.createObjectURL(f), im = new Image();
       im.onload = function () {
-        var s = Math.min(im.width, im.height), cv = document.createElement('canvas'); cv.width = cv.height = 180;
-        cv.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 180, 180);
-        var d = cv.toDataURL('image/jpeg', 0.72); URL.revokeObjectURL(url);
-        myPhoto = d; ls('wh_photo', d); cb(d);
+        var s = Math.min(im.width, im.height), cv = document.createElement('canvas'); cv.width = cv.height = 140;
+        cv.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 140, 140);
+        var d = cv.toDataURL('image/jpeg', 0.7); URL.revokeObjectURL(url);
+        myPhoto = d; ls('wh_photo', d); photoState = 'send'; cb(d);
       };
+      im.onerror = function () { photoState = ''; toast('Photo illisible, réessaie'); };
       im.src = url;
     };
     inp.click();
+  }
+  function photoSig(d) { return d ? d.length + ':' + d.slice(-24) : ''; }
+  // renvoie la photo à la télé tant qu'elle ne l'a pas confirmée
+  function sendPhoto() {
+    clearInterval(photoTry); var n = 0;
+    act('photo', { photo: myPhoto });
+    photoTry = setInterval(function () {
+      if (V && V.me && V.me.ph === photoSig(myPhoto)) { clearInterval(photoTry); return; }
+      if (++n > 10) { clearInterval(photoTry); photoState = 'fail'; if (V && V.s === 'lobby') S.lobby(); return; }
+      act('photo', { photo: myPhoto });
+    }, 2500);
+  }
+  function photoStatus() {
+    if (!myPhoto) return '';
+    if (V && V.me && V.me.ph === photoSig(myPhoto)) { photoState = ''; return '<p class="phst ok">✓ Visible sur la télé</p>'; }
+    if (photoState === 'fail') return '<p class="phst">La photo n\'est pas arrivée. Reprends-la.</p>';
+    if (photoState === 'send' || photoState === 'prep') return '<p class="phst">Envoi à la télé…</p>';
+    return '';
   }
   function photoHTML() { return '<div class="selfie">' + (myPhoto ? '<img src="' + myPhoto + '" alt="">' : '<span>📷</span>') + '</div>'; }
   var net = null, T = '', V = null, lastSeq = 0, gotView = false, recvAt = 0, timers = [];
@@ -42,6 +68,7 @@
       onMessage: function (topic, m) {
         if (topic !== T + 'p/' + pid || !m || m.t !== 'view') return;
         if (m.seq && m.seq <= lastSeq && m.seq > lastSeq - 1000) return;
+        if (m.s === 'photo') { lastSeq = m.seq || lastSeq; if (m.photo) { myPhoto = m.photo; ls('wh_photo', m.photo); if (V && V.s === 'lobby') S.lobby(); } return; }
         if (m.s === 'oops') { lastSeq = m.seq || lastSeq; vib([120, 60, 120]); toast('Carte interdite ! Tu pioches ' + m.k + ' cartes'); return; }
         lastSeq = m.seq || lastSeq; gotView = true;
         var prev = V; V = m; recvAt = Date.now();
@@ -58,7 +85,7 @@
   function render(prev) {
     if (!room) return renderCode();
     if (!V) { app.innerHTML = '<img class="logo" src="' + UI + 'logo.webp" alt=""><div class="frame"><h2>Connexion…</h2><p class="sub">Recherche de la partie <b>' + esc(room) + '</b></p></div>'; return; }
-    clearTimers();
+    clearTimers(); document.body.classList.remove('myturn');
     (S[V.s] || S.wait)(prev);
   }
   function renderCode() {
@@ -67,7 +94,7 @@
   }
   S.join = function () {
     app.innerHTML = '<img class="logo" src="' + UI + 'logo.webp" alt=""><div class="frame">' + photoHTML() + '<button class="btn ghost" id="ph">' + (myPhoto ? 'Changer ma photo' : 'Prends-toi en photo (facultatif)') + '</button><input class="inp" id="nm" maxlength="14" placeholder="Ton prénom" value="' + esc(myName) + '" style="margin-top:12px"><button class="btn" id="join">Rejoindre</button></div><p class="sub">Partie ' + esc(room) + '</p>';
-    $('ph').onclick = function () { var n = $('nm').value; takePhoto(function () { myName = n; S.join(); $('nm').value = n; }); };
+    $('ph').onclick = function () { var n = $('nm').value; var f = function () { myName = n; S.join(); $('nm').value = n; }; f.busy = function () {}; takePhoto(f); };
     var go = function () { var n = $('nm').value.trim(); if (!n) return toast('Écris ton prénom'); myName = n; ls('wh_name', n); act('join', { name: n, photo: myPhoto || null }); app.innerHTML = '<img class="logo" src="' + UI + 'logo.webp" alt=""><div class="frame"><h2>Connexion…</h2></div>'; };
     $('join').onclick = go; $('nm').onkeydown = function (e) { if (e.key === 'Enter') go(); };
   };
@@ -80,9 +107,9 @@
     }).join('') + '</div>';
   }
   S.lobby = function () {
-    if (!myPhoto && V.me && V.me.photo) { myPhoto = V.me.photo; ls('wh_photo', myPhoto); }
+    if (!myPhoto && V.me && V.me.ph && !S.lobby.asked) { S.lobby.asked = 1; act('getphoto'); }
     var v = V, s = v.set, h = '<img class="logo" src="' + UI + 'logo.webp" alt="">';
-    h += '<div class="frame">' + photoHTML() + '<h2>Salut ' + esc(v.me.name) + ' !</h2><button class="btn ghost" id="ph">' + (myPhoto ? 'Changer ma photo' : 'Ajouter ma photo') + '</button>' + chips(v.players);
+    h += '<div class="frame">' + photoHTML() + photoStatus() + '<h2>Salut ' + esc(v.me.name) + ' !</h2><button class="btn ghost" id="ph">' + (myPhoto ? 'Changer ma photo' : 'Ajouter ma photo') + '</button>' + chips(v.players);
     if (s.mode === 'duo') h += '<div class="teamPick"><button class="g' + (v.me.team === 0 ? ' on' : '') + '" id="tg">Équipe Émeraude</button><button class="b' + (v.me.team === 1 ? ' on' : '') + '" id="tb">Équipe Bleue</button></div>';
     h += '</div>';
     if (v.me.host) {
@@ -97,7 +124,8 @@
     app.innerHTML = h;
     Array.prototype.forEach.call(app.querySelectorAll('[data-k]'), function (b) { b.onclick = function () { var k = b.getAttribute('data-k'), val = b.getAttribute('data-v'); act('set', { k: k, v: k === 'chrono' ? val === '1' : val }); vib(15); }; });
     if ($('bm')) { $('bm').onclick = function () { act('set', { k: 'bots', v: s.bots - 1 }); }; $('bp').onclick = function () { act('set', { k: 'bots', v: Math.min(v.maxBots, s.bots + 1) }); }; }
-    $('ph').onclick = function () { takePhoto(function (d) { act('photo', { photo: d }); S.lobby(); }); };
+    var tp = function () { sendPhoto(); S.lobby(); }; tp.busy = function () { S.lobby(); };
+    $('ph').onclick = function () { takePhoto(tp); };
     if ($('start')) $('start').onclick = function () { vib([30, 40, 30]); act('start'); };
     if ($('tg')) { $('tg').onclick = function () { if (v.me.team !== 0) act('team'); }; $('tb').onclick = function () { if (v.me.team !== 1) act('team'); }; }
   };
@@ -106,7 +134,9 @@
   var pending = null, sortBy = ls('wh_sort') || 'col';
   S.play = function (prev) {
     var v = V;
-    if (v.myTurn && !(prev && prev.myTurn)) vib([40, 60, 40]);
+    var newTurn = v.myTurn && !(prev && prev.myTurn && prev.s === 'play');
+    if (newTurn) vib([200, 100, 200]);
+    document.body.classList.toggle('myturn', !!v.myTurn);
     if (v.canContre && !(prev && prev.canContre)) vib([80, 40, 80, 40, 80]);
     if (prev && prev.hand && v.hand && v.hand.length > prev.hand.length + 1) vib([90, 50, 90]);
     var others = v.players.filter(function (p) { return p.pid !== pid; });
@@ -121,12 +151,14 @@
       '</div></div>';
     var hand = v.hand.slice(), VO = { p2: 10, rev: 11, skip: 12, wild: 13, wild4: 14 }, CO = { r: 0, y: 1, g: 2, b: 3, k: 4 };
     if (sortBy === 'num') hand.sort(function (a, b) { return ((VO[a.v] != null ? VO[a.v] : +a.v) - (VO[b.v] != null ? VO[b.v] : +b.v)) || CO[a.c] - CO[b.c]; });
-    h += '<div class="sortbar"><span>' + v.hand.length + ' carte' + (v.hand.length > 1 ? 's' : '') + '</span><button id="sort">Trier : ' + (sortBy === 'num' ? 'par chiffre' : 'par couleur') + '</button></div>';
+    h += '<div class="sortbar"><span>' + v.hand.length + ' carte' + (v.hand.length > 1 ? 's' : '') + '</span>' + (v.me.host ? '<button id="menu" class="menuBtn">Arrêter</button>' : '') + '<button id="sort">Trier : ' + (sortBy === 'num' ? 'par chiffre' : 'par couleur') + '</button></div>';
     h += '<div class="hand">' + hand.map(function (c) {
       return '<button class="c' + (v.drawn === c.id ? ' new' : '') + '" data-id="' + c.id + '" data-w="' + (c.w ? 1 : 0) + '" style="background-image:url(' + CARD + c.i + '.webp)"></button>';
     }).join('') + '</div>';
     if (v.vulnName && v.canContre) h += '<p class="sub">' + esc(v.vulnName) + ' n\'a plus qu\'une carte… a-t-il dit « Wahid » ?</p>';
     app.innerHTML = h;
+    if (newTurn) { var call = document.createElement('div'); call.className = 'turnCall'; call.textContent = 'À toi de jouer !'; document.body.appendChild(call); setTimeout(function () { if (call.parentNode) call.parentNode.removeChild(call); }, 1700); }
+    if ($('menu')) $('menu').onclick = stopMenu;
     if (v.left != null && $('tbar')) {
       var end = Date.now() + v.left, tot = Math.max(v.left, 1);
       var t = setInterval(function () { var l = Math.max(0, end - Date.now()); var e = $('tbar'); if (e) e.style.transform = 'scaleX(' + (l / 15000) + ')'; if (!l) clearInterval(t); }, 150);
@@ -152,10 +184,14 @@
   $('pickNo').onclick = function () { $('picker').hidden = true; pending = null; };
 
   function rankHTML(v) { return '<ol class="rank">' + v.ranking.map(function (r) { return '<li>' + esc(r.name) + '<span>' + esc(r.sub) + '</span></li>'; }).join('') + '</ol>'; }
+  function stopMenu() {
+    if (confirm('Arrêter la partie et revenir à l\'accueil ?')) act('stop');
+  }
   S.roundEnd = function () {
     var v = V;
     app.innerHTML = '<img class="logo" src="' + UI + 'logo.webp" alt=""><div class="frame"><h1>' + esc(v.mode === 'duo' ? 'Équipe ' + (v.winTeam ? 'Bleue' : 'Émeraude') : v.winner) + ' gagne la manche !</h1>' + rankHTML(v) + '<p class="sub">Il faut ' + v.need + ' manche' + (v.need > 1 ? 's' : '') + ' pour gagner</p>' +
-      (v.me.host ? '<button class="btn" id="next">Manche suivante</button>' : '<p class="sub">La manche suivante arrive…</p>') + '</div>';
+      (v.me.host ? '<button class="btn" id="next">Manche suivante</button><button class="btn ghost" id="stop">Arrêter la partie</button>' : '<p class="sub">La manche suivante arrive…</p>') + '</div>';
+    if ($('stop')) $('stop').onclick = stopMenu;
     if ($('next')) $('next').onclick = function () { act('next'); };
   };
   S.over = function () {

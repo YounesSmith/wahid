@@ -18,7 +18,9 @@
   var TURN_MS = 15000;
   function rnd(n) { return Math.floor(Math.random() * n); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function later(f, ms) { return setTimeout(f, Math.round(ms / VITE)); }
+  var GEN = 0; // change quand on arrête une partie : les actions en attente sont annulées
+  function later(f, ms) { var g = GEN; return setTimeout(function () { if (g === GEN) f(); }, Math.round(ms / VITE)); }
+  function uiLater(f, ms) { return setTimeout(f, Math.round(ms / VITE)); }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = rnd(i + 1), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   var A = YF.Audio;
   function sfx(n, v, o) { A.sfx(n, v, o); }
@@ -94,7 +96,8 @@
     if (!p) return;
     switch (m.t) {
       case 'set': if (p.host && G.phase === 'lobby') setOpt(m.k, m.v); break;
-      case 'photo': p.photo = photoOk(m.photo); drawLobbyFull(); if (G.phase !== 'lobby') layoutSeats(); break;
+      case 'photo': p.photo = photoOk(m.photo); drawLobbyFull(); if (G.phase !== 'lobby') { layoutSeats(); drawGame(); } break;
+      case 'getphoto': if (p.photo) pub(p.pid, { s: 'photo', photo: p.photo }); return;
       case 'team': if (G.phase === 'lobby') { p.team = 1 - (p.team || 0); sfx('clic', 0.6); } break;
       case 'start': if (p.host && G.phase === 'lobby') startGame(); return;
       case 'play': if (G.phase === 'play') play(p, m.id, m.color); return;
@@ -104,6 +107,7 @@
       case 'contre': if (G.phase === 'play') contre(p); return;
       case 'next': if (p.host && G.phase === 'roundEnd') nextRound(); return;
       case 'again': if (p.host && G.phase === 'over') backToLobby(); return;
+      case 'stop': if (p.host) stopGame(); return;
       case 'quit': if (G.phase === 'over' || G.phase === 'lobby') quitApp(); return;
       case 'leave': if (G.phase === 'lobby') { G.players.splice(G.players.indexOf(p), 1); fixHost(); } break;
     }
@@ -144,7 +148,7 @@
   }
   function send(p) {
     if (p.bot) return;
-    var v = { me: { name: p.name, team: p.team, host: !!p.host, wins: p.wins, photo: p.photo || null }, set: G.set, players: plist(), mode: G.set.mode, round: G.round, need: need() };
+    var v = { me: { name: p.name, team: p.team, host: !!p.host, wins: p.wins, ph: p.photo ? p.photo.length + ':' + p.photo.slice(-24) : '' }, set: G.set, players: plist(), mode: G.set.mode, round: G.round, need: need() };
     if (G.phase === 'lobby') { v.s = 'lobby'; v.maxBots = Math.max(0, 8 - humans().length); return pub(p.pid, v); }
     if (G.phase === 'deal') { v.s = 'deal'; return pub(p.pid, v); }
     if (G.phase === 'play') {
@@ -171,7 +175,7 @@
   /* ---------- scènes ---------- */
   function showScene(n) { ['lobby', 'settings', 'game', 'podium'].forEach(function (s) { $(s).classList.toggle('hide', s !== n); }); }
   function plaqueHTML(p, cls) {
-    return '<img class="pl" src="' + UI + 'plaque.webp" alt=""><div class="ini">' + (p.photo ? '<img src="' + p.photo + '" alt="">' : esc((p.name[0] || '?').toUpperCase())) + '</div><div class="nm">' + esc(p.name) + '</div>' +
+    return '<img class="pl" src="' + UI + 'plaque.webp" alt=""><div class="ini">' + (p.photo ? '<img src="' + p.photo + '" alt="">' : p.av != null ? '<img class="av" src="' + UI + 'av' + p.av + '.webp" alt="">' : esc((p.name[0] || '?').toUpperCase())) + '</div><div class="nm">' + esc(p.name) + '</div>' +
       (G.set.mode === 'duo' ? '<img class="tb" src="' + UI + (p.team ? 'equipe_b' : 'equipe_g') + '.webp" alt="">' : (p.bot ? '<img class="tb" src="' + UI + 'ordi.webp" alt="">' : ''));
   }
   function drawLobbyFull() { $('lobbyPlayers').innerHTML = ''; drawLobby(); }
@@ -204,36 +208,53 @@
   /* ---------- intro (dédicace) ---------- */
   function preloadAll(cb) {
     var list = ['accueil', 'table', 'reglages', 'podium'].map(function (n) { return 'assets/img/' + n + '.webp'; })
-      .concat(['logo', 'perso1', 'perso2', 'perso3', 'plaque', 'badge', 'sens_h', 'sens_ah', 'gem_r', 'gem_y', 'gem_g', 'gem_b', 'cumul', 'sablier', 'bulle_wahid', 'bulle_contre', 'ordi', 'equipe_g', 'equipe_b'].map(function (n) { return UI + n + '.webp'; }))
+      .concat(['logo', 'logo_big', 'logo_glow', 'perso1_o', 'perso2_o', 'perso3_o', 'plaque', 'badge', 'sens_h', 'sens_ah', 'gem_r', 'gem_y', 'gem_g', 'gem_b', 'cumul', 'sablier', 'bulle_wahid', 'bulle_contre', 'ordi', 'equipe_g', 'equipe_b', 'av0', 'av1', 'av2', 'av3', 'av4', 'av5', 'av6', 'av7'].map(function (n) { return UI + n + '.webp'; }))
       .concat([CARD + 'back.webp']);
-    var left = list.length, done = false, bar = $('loadBar');
-    function one() { left--; if (bar) bar.style.width = Math.round(100 * (list.length - left) / list.length) + '%'; if (left <= 0) fin(); }
-    function fin() { if (done) return; done = true; var l = $('loading'); if (l) { l.classList.add('off'); setTimeout(function () { l.parentNode && l.parentNode.removeChild(l); }, 700); } cb(); }
-    list.forEach(function (u) { var im = new Image(); im.onload = im.onerror = one; im.src = u; });
-    setTimeout(fin, 9000);
+    var total = list.length + 2, left = total, done = false, bar = $('loadBar');
+    function one() { left--; if (bar) bar.style.width = Math.round(100 * (total - left) / total) + '%'; if (left <= 0) fin(); }
+    function fin() {
+      if (done) return; done = true;
+      // on laisse la télé peindre l'accueil derrière l'écran de chargement avant de le retirer
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        var l = $('loading'); if (l) { l.classList.add('off'); setTimeout(function () { l.parentNode && l.parentNode.removeChild(l); }, 700); }
+        setTimeout(cb, 250);
+      }); });
+    }
+    // chaque image est chargée PUIS décodée, pour qu'elle s'affiche sans à-coup
+    list.forEach(function (u) {
+      var im = new Image(); im.src = u;
+      if (im.decode) im.decode().then(one, one); else { im.onload = im.onerror = one; }
+    });
+    // polices
+    try { if (document.fonts && document.fonts.load) Promise.all(['900 40px Cinzel', '400 40px Aladin', '800 20px Montserrat'].map(function (f) { return document.fonts.load(f); })).then(one, one); else one(); } catch (e) { one(); }
+    // musique de l'accueil : prête à jouer
+    try { var m = new Audio(); m.preload = 'auto'; var ok = false; m.oncanplaythrough = function () { if (!ok) { ok = true; one(); } }; m.onerror = function () { if (!ok) { ok = true; one(); } }; m.src = 'assets/snd/musique_accueil.mp3'; m.load(); setTimeout(function () { if (!ok) { ok = true; one(); } }, 5000); } catch (e) { one(); }
+    setTimeout(fin, 12000);
   }
   function intro() {
-    var pi = $('persoImg'), pe = $('perso');
+    var pe = $('perso');
     showScene('lobby');
     A.music('musique_accueil');
-    pi.src = UI + 'perso1.webp';
-    later(function () { pe.classList.add('in'); sfx('oud1', 0.9); }, 300);
-    later(function () { sfx('the_verse', 0.5); }, 1000);
-    later(function () { $('bigLogo').classList.add('on'); sfx('darb_roll', 1); }, 2600);
-    later(function () { $('qrBox').classList.add('on'); $('qrTxt').classList.add('on'); }, 3200);
-    later(function () { pe.classList.add('idle'); persoLoop(); }, 4200);
+    pose(1);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { pe.classList.add('in'); sfx('oud1', 0.9); }); });
+    uiLater(function () { sfx('the_verse', 0.5); }, 900);
+    uiLater(function () { $('bigLogo').classList.add('on'); sfx('darb_roll', 1); }, 2300);
+    uiLater(function () { $('qrBox').classList.add('on'); $('qrTxt').classList.add('on'); }, 3100);
+    uiLater(function () { pe.classList.add('idle'); persoLoop(); }, 4200);
   }
+  // les 3 poses sont déjà chargées l'une sur l'autre : on ne fait que montrer celle qu'il faut
+  function pose(n) { for (var i = 1; i <= 3; i++) $('perso' + i).classList.toggle('on', i === n); }
   // boucle de l'accueil : il verse le thé, tend le verre, fait un clin d'œil
   function persoLoop() {
-    var pi = $('persoImg'), first = true;
+    var first = true;
     function cycle() {
-      if (G.phase !== 'lobby') return later(cycle, 2000);
-      if (!first) { pi.src = UI + 'perso1.webp'; steam(false); sfx('the_verse', 0.3); }
+      if (G.phase !== 'lobby') return uiLater(cycle, 2000);
+      if (!first) { pose(1); steam(false); sfx('the_verse', 0.3); }
       first = false;
-      later(function () { pi.src = UI + 'perso2.webp'; steam(true); }, 4000);
-      later(function () { pi.src = UI + 'perso3.webp'; }, 9000);
-      later(function () { pi.src = UI + 'perso2.webp'; }, 9900);
-      later(cycle, 11000);
+      uiLater(function () { pose(2); steam(true); }, 4000);
+      uiLater(function () { pose(3); }, 9000);
+      uiLater(function () { pose(2); }, 9900);
+      uiLater(cycle, 11000);
     }
     cycle();
   }
@@ -252,9 +273,9 @@
     }
     var box = $('seats'); box.innerHTML = '';
     G.players.forEach(function (p, i) {
-      var e = document.createElement('div'); e.className = 'seat'; e.id = 'seat_' + i;
+      var e = document.createElement('div'); e.className = 'seat' + (p.bot ? '' : ' human') + (seatPos[i].y < 400 ? ' up' : ''); e.id = 'seat_' + i;
       e.style.left = seatPos[i].x + 'px'; e.style.top = seatPos[i].y + 'px';
-      e.innerHTML = '<div class="fan"></div>' + plaqueHTML(p) + '<div class="cnt"><img src="' + UI + 'badge.webp" alt=""><span>0</span></div>' +
+      e.innerHTML = '<div class="fan"></div><div class="call">À toi !</div>' + plaqueHTML(p) + '<div class="cnt"><img src="' + UI + 'badge.webp" alt=""><span>0</span></div>' +
         '<div class="sand"><img src="' + UI + 'sablier.webp" alt=""><b></b></div><img class="wah" src="' + UI + 'bulle_wahid.webp" alt="">';
       box.appendChild(e);
     });
@@ -298,7 +319,7 @@
     e.style.left = (from.x - 85) + 'px'; e.style.top = (from.y - 123) + 'px'; e.style.transform = 'scale(.45) rotate(' + (rnd(40) - 20) + 'deg)';
     $('fly').appendChild(e); void e.offsetWidth;
     e.style.left = (to.x - 85) + 'px'; e.style.top = (to.y - 123) + 'px'; e.style.transform = to.scale ? 'scale(' + to.scale + ')' : 'rotate(' + (rnd(20) - 10) + 'deg)';
-    setTimeout(function () { if (e.parentNode) e.parentNode.removeChild(e); if (cb) cb(); }, ms || 520);
+    var g = GEN; setTimeout(function () { if (e.parentNode) e.parentNode.removeChild(e); if (cb && g === GEN) cb(); }, ms || 520);
   }
   var PILE = { x: 820, y: 515 }, DISC = { x: 1100, y: 515 };
 
@@ -325,20 +346,20 @@
   function need() { return Math.ceil(G.set.rounds / 2); }
   function startGame() {
     if (G.phase !== 'lobby') return;
-    var s = G.set, bots = Math.min(s.bots, 8 - humans().length);
+    var s = G.set, bots = Math.min(s.bots, 8 - humans().length), avs = shuffle([0, 1, 2, 3, 4, 5, 6, 7]);
     G.players = G.players.filter(function (p) { return !p.bot; });
-    for (var b = 0; b < bots; b++) G.players.push({ pid: 'bot' + b, name: BOTN[b], bot: true, hand: [], wins: 0, team: 0 });
+    for (var b = 0; b < bots; b++) G.players.push({ pid: 'bot' + b, name: BOTN[avs[b]], av: avs[b], bot: true, hand: [], wins: 0, team: 0 });
     if (s.mode === 'duo') {
-      if (G.players.length % 2 === 1 && G.players.length < 8) G.players.push({ pid: 'bot' + bots, name: BOTN[bots], bot: true, hand: [], wins: 0 });
-      if (G.players.length < 4) { while (G.players.length < 4) { var k = G.players.length; G.players.push({ pid: 'botx' + k, name: BOTN[k], bot: true, hand: [], wins: 0 }); } toast('Il faut 4 joueurs en Duo : j\'ajoute des ordinateurs'); }
+      if (G.players.length % 2 === 1 && G.players.length < 8) G.players.push({ pid: 'bot' + bots, name: BOTN[avs[bots]], av: avs[bots], bot: true, hand: [], wins: 0 });
+      if (G.players.length < 4) { while (G.players.length < 4) { var k = G.players.length; var ix = avs[Math.min(7, k)]; G.players.push({ pid: 'botx' + k, name: BOTN[ix], av: ix, bot: true, hand: [], wins: 0 }); } toast('Il faut 4 joueurs en Duo : j\'ajoute des ordinateurs'); }
       // équipes : les humains gardent leur équipe, les ordinateurs complètent, places alternées
       var t0 = [], t1 = [];
       G.players.forEach(function (p) { if (!p.bot) (p.team ? t1 : t0).push(p); });
       G.players.forEach(function (p) { if (p.bot) { if (t0.length <= t1.length) { p.team = 0; t0.push(p); } else { p.team = 1; t1.push(p); } } });
       while (Math.abs(t0.length - t1.length) > 1) { var mv = (t0.length > t1.length ? t0 : t1).pop(); mv.team = 1 - mv.team; (mv.team ? t1 : t0).push(mv); }
       G.players = []; for (var j = 0; j < Math.max(t0.length, t1.length); j++) { if (t0[j]) G.players.push(t0[j]); if (t1[j]) G.players.push(t1[j]); }
-    } else if (G.players.length < 2) { G.players.push({ pid: 'bot0', name: BOTN[0], bot: true, hand: [], wins: 0 }); toast('Il faut 2 joueurs : j\'ajoute un ordinateur'); }
-    G.players.forEach(function (p) { p.wins = 0; p.said = false; p.st = { w4: 0, contre: 0, fail: 0 }; });
+    } else if (G.players.length < 2) { G.players.push({ pid: 'bot0', name: BOTN[avs[0]], av: avs[0], bot: true, hand: [], wins: 0 }); toast('Il faut 2 joueurs : j\'ajoute un ordinateur'); }
+    G.players.forEach(function (p) { p.wins = 0; p.said = false; p.st = { w4: 0, contre: 0, fail: 0, slow: 0 }; });
     G.round = 0; G.starter = rnd(G.players.length);
     A.music('musique_jeu');
     showScene('game'); layoutSeats(); drawPile();
@@ -368,7 +389,7 @@
       fly(PILE, seatPos[i], CARD + 'back.webp', null, 380);
       if (k % 3 === 1) sfx('distrib', 0.5);
       drawGame(); if (k % n === 0) dirty();
-      setTimeout(deal, Math.max(20, 70 / VITE));
+      later(deal, Math.max(20, 70));
     }, 1400);
   }
 
@@ -387,13 +408,14 @@
         if (l < 5000 && l > 0 && Math.floor(l / 1000) !== lastTic) { lastTic = Math.floor(l / 1000); sfx('tic', 0.5); }
       }, 200);
     }
+    if (!p.bot) sfx('oud1', 0.4);
     if (p.bot) botTimer = later(function () { botTurn(p); }, (G.vuln ? 3400 : 1300) + rnd(900));
     else if (p.off) offTimer = later(function () { if (cur() === p && p.off) botTurn(p); }, 4000);
     drawGame(); dirty();
   }
   function timeUp(p) {
     if (cur() !== p || G.phase !== 'play') return;
-    toast('Trop tard, ' + p.name + ' !'); sfx('buzz', 0.6);
+    toast('Trop tard, ' + p.name + ' !'); sfx('rate', 0.6); if (p.st) p.st.slow++;
     if (G.drawnId) keep(p); else draw(p, true);
   }
   function closeVuln(byPid) { if (G.vuln && G.vuln !== byPid) G.vuln = null; }
@@ -436,7 +458,7 @@
     clearTurnTimers(); G.timerEnd = 0; G.busy = true; G.drawnId = null;
     p.st.fail++;
     var k = 2 + G.pending; G.pending = 0; G.pendType = '';
-    sfx('buzz', 0.7); sfx('darb_dum', 0.8);
+    sfx('rate', 0.75);
     var i = G.turn;
     fly(seatPos[i], DISC, img(c), function () { fly(DISC, seatPos[i], img(c), null, 420); }, 420);
     banner('Carte interdite ! ' + p.name + ' pioche ' + k);
@@ -452,7 +474,7 @@
       var c = G.deck.pop(); if (!c) { if (cb) cb(); return; }
       p.hand.push(c); n++;
       fly(PILE, seatPos[i], CARD + 'back.webp', null, 380); sfx('pioche' + (1 + rnd(3)), 0.8);
-      drawGame(); setTimeout(one, 160 / VITE);
+      drawGame(); later(one, 160);
     }
     one();
   }
@@ -494,7 +516,7 @@
     var v = G.vuln && P(G.vuln);
     if (!v || v === p || !opponents(p, v)) return;
     G.vuln = null; if (p.st) p.st.contre++;
-    bubble('bulle_contre', p.name + ' contre ' + v.name + ' !'); sfx('voix_contre', 1, { duck: 2200, level: 0.25 }); sfx('buzz', 0.5);
+    bubble('bulle_contre', p.name + ' contre ' + v.name + ' !'); sfx('voix_contre', 1, { duck: 2200, level: 0.2 });
     later(function () { takeCards(v, 2); banner(v.name + ' pioche 2 cartes'); }, 900);
     dirty();
   }
@@ -556,15 +578,16 @@
   function teamName(t) { return t ? 'Bleue' : 'Émeraude'; }
   function ranking() {
     if (G.set.mode === 'duo') {
-      var t = [0, 1].map(function (k) { var m = G.players.filter(function (p) { return p.team === k; }); return { name: 'Équipe ' + teamName(k), sub: m.map(function (p) { return p.name; }).join(' & '), photos: m.map(function (p) { return p.photo; }).filter(Boolean), wins: m[0] ? m[0].wins : 0, left: m.reduce(function (a, p) { return a + p.hand.length; }, 0) }; });
+      var t = [0, 1].map(function (k) { var m = G.players.filter(function (p) { return p.team === k; }); return { name: 'Équipe ' + teamName(k), sub: m.map(function (p) { return p.name; }).join(' & '), photos: m.map(pic).filter(Boolean), wins: m[0] ? m[0].wins : 0, left: m.reduce(function (a, p) { return a + p.hand.length; }, 0) }; });
       return t.sort(function (a, b) { return b.wins - a.wins || a.left - b.left; });
     }
-    return G.players.map(function (p) { return { name: p.name, sub: G.set.rounds > 1 ? p.wins + ' manche' + (p.wins > 1 ? 's' : '') + ' gagnée' + (p.wins > 1 ? 's' : '') : (p.hand.length ? p.hand.length + ' carte' + (p.hand.length > 1 ? 's' : '') + ' en main' : 'Plus aucune carte !'), wins: p.wins, left: p.hand.length, photos: p.photo ? [p.photo] : [] }; })
+    return G.players.map(function (p) { return { name: p.name, sub: G.set.rounds > 1 ? p.wins + ' manche' + (p.wins > 1 ? 's' : '') + ' gagnée' + (p.wins > 1 ? 's' : '') : (p.hand.length ? p.hand.length + ' carte' + (p.hand.length > 1 ? 's' : '') + ' en main' : 'Plus aucune carte !'), wins: p.wins, left: p.hand.length, photos: pic(p) ? [pic(p)] : [] }; })
       .sort(function (a, b) { return b.wins - a.wins || a.left - b.left; });
   }
+  function pic(p) { return p.photo || (p.av != null ? UI + 'av' + p.av + '.webp' : null); }
   function titles() {
     var out = [];
-    [['w4', 'Roi du +4'], ['contre', 'Le Vigilant'], ['fail', 'Le Distrait']].forEach(function (d) {
+    [['w4', 'Roi du +4'], ['contre', 'Le Vigilant'], ['fail', 'Le Distrait'], ['slow', 'La Tortue']].forEach(function (d) {
       var best = null; G.players.forEach(function (p) { if (p.st && p.st[d[0]] > 0 && (!best || p.st[d[0]] > best.st[d[0]])) best = p; });
       if (best) out.push({ t: d[1], name: best.name, n: best.st[d[0]] });
     });
@@ -575,7 +598,7 @@
     confetti(14000);
     var r = ranking(), pos = [{ x: 959, y: 395 }, { x: 482, y: 520 }, { x: 1435, y: 572 }], h = '';
     r.slice(0, 3).forEach(function (x, i) {
-      var ph = (x.photos || []).map(function (u) { return '<img class="ph" src="' + u + '" alt="">'; }).join('');
+      var ph = (x.photos || []).map(function (u) { return '<img class="ph' + (u.indexOf('data:') ? ' av' : '') + '" src="' + u + '" alt="">'; }).join('');
       h += '<div class="pn" style="left:' + pos[i].x + 'px;top:' + (pos[i].y - (ph ? 150 : 0)) + 'px;animation-delay:' + (1.2 - i * 0.4) + 's">' + (ph ? '<div class="phs">' + ph + '</div>' : '') + '<b>' + esc(x.name) + '</b><span>' + esc(x.sub) + '</span></div>';
     });
     $('podNames').innerHTML = h;
@@ -584,6 +607,12 @@
     $('podTitles').innerHTML = tt.length ? '<div class="titles">' + tt.map(function (t) { return '<span><b>' + esc(t.t) + '</b>' + esc(t.name) + ' <i>(' + t.n + ')</i></span>'; }).join('') + '</div>' : '';
     $('podRest').innerHTML = (r.length > 3 ? 'Ensuite : ' + esc(r.slice(3).map(function (x) { return x.name; }).join(', ')) : 'Rejouer : OK sur la télécommande ou bouton sur le téléphone de l\'hôte');
     dirty();
+  }
+  function stopGame() {
+    if (G.phase === 'lobby') return;
+    GEN++; clearTurnTimers(); clearInterval(confT); G.busy = false; G.vuln = null; G.drawnId = null; G.timerEnd = 0;
+    $('fly').innerHTML = ''; $('bubble').innerHTML = ''; $('banner').innerHTML = '';
+    toast('Partie arrêtée'); backToLobby();
   }
   function backToLobby() {
     G.phase = 'lobby'; G.players = G.players.filter(function (p) { return !p.bot; });
@@ -613,11 +642,16 @@
       dirty();
     }
     if (k === 10252 || k === 415 || k === 19 || k === 77) { var mu = A.mute(); toast(mu ? 'Musique coupée' : 'Musique remise'); }
-    if (k === 10009 || k === 8) quitApp();
+    if (k === 10009 || k === 8) {
+      if (G.phase === 'lobby') return quitApp();
+      if (G.phase === 'over') return backToLobby();
+      if (Date.now() - (G.backAt || 0) < 3000) { G.backAt = 0; return stopGame(); }
+      G.backAt = Date.now(); toast('Appuie encore sur Retour pour arrêter la partie');
+    }
   });
   try { ['MediaPlayPause', 'MediaPlay', 'MediaPause'].forEach(function (n) { tizen.tvinputdevice.registerKey(n); }); } catch (x) {}
 
-  A.preload(['the_verse', 'oud1', 'oud2', 'oud3', 'darb_dum', 'darb_tek', 'darb_phrase', 'darb_roll', 'pose1', 'pose2', 'pose3', 'pose4', 'pioche1', 'pioche2', 'pioche3', 'melange', 'distrib', 'voix_wahid', 'voix_contre', 'buzz', 'tic', 'whoosh', 'joker', 'clic', 'victoire']);
+  A.preload(['the_verse', 'oud1', 'oud2', 'oud3', 'darb_dum', 'darb_tek', 'darb_phrase', 'darb_roll', 'pose1', 'pose2', 'pose3', 'pose4', 'pioche1', 'pioche2', 'pioche3', 'melange', 'distrib', 'voix_wahid', 'voix_contre', 'rate', 'tic', 'whoosh', 'clic']);
   drawSettings(); preloadAll(intro);
 
   // tests : ?bots=N ajoute N ordinateurs au salon, ?auto=1 lance tout seul

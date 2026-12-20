@@ -1,5 +1,6 @@
 @font-face { font-family: 'Cinzel'; src: url('assets/fonts/Cinzel-700.woff2') format('woff2'); font-weight: 700; }
 @font-face { font-family: 'Cinzel'; src: url('assets/fonts/Cinzel-900.woff2') format('woff2'); font-weight: 900; }
+@font-face { font-family: 'Aladin'; src: url('assets/fonts/Aladin.woff2') format('woff2'); font-weight: 400; }
 @font-face { font-family: 'Montserrat'; src: url('assets/fonts/Montserrat.woff2') format('woff2'); font-weight: 100 900; }
 html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0b1530; }
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; font-family: Montserrat, Arial, sans-serif; color: #fff; }
@@ -11,16 +12,20 @@ html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; backgro
 
 /* ---------- accueil ---------- */
 #lobby .veil { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 70%, rgba(0,0,0,0) 30%, rgba(0,0,0,.45) 100%); }
-#bigLogo { position: absolute; left: 610px; top: 26px; width: 700px; transform: scale(.2); opacity: 0; transition: transform 1s cubic-bezier(.2,1.6,.4,1), opacity .6s; filter: drop-shadow(0 18px 30px rgba(0,0,0,.6)); }
-#bigLogo.on { transform: scale(1); opacity: 1; animation: logoGlow 4s ease-in-out 1.2s infinite; }
-@keyframes logoGlow { 0%,100% { filter: drop-shadow(0 18px 30px rgba(0,0,0,.6)) brightness(1); } 50% { filter: drop-shadow(0 18px 30px rgba(0,0,0,.6)) drop-shadow(0 0 26px rgba(255,200,90,.55)) brightness(1.06); } }
-#perso { position: absolute; left: -520px; bottom: 6px; height: 820px; transition: left 1.3s cubic-bezier(.25,.9,.3,1); }
-#perso.in { left: 40px; }
-#perso img { height: 820px; display: block; filter: drop-shadow(10px 18px 24px rgba(0,0,0,.65)); }
-#perso.idle img { animation: bob 3.6s ease-in-out infinite; transform-origin: 50% 100%; }
+#bigLogo { position: absolute; left: 610px; top: 26px; width: 700px; height: 485px; transform: scale(.2); opacity: 0; transition: transform 1s cubic-bezier(.2,1.6,.4,1), opacity .6s; will-change: transform, opacity; }
+#bigLogo img { position: absolute; left: -60px; top: -60px; width: 820px; }
+#bigLogo .glow { opacity: 0; }
+#bigLogo.on { transform: scale(1); opacity: 1; }
+#bigLogo.on .glow { animation: logoGlow 4s ease-in-out 1.2s infinite; }
+@keyframes logoGlow { 0%,100% { opacity: 0; } 50% { opacity: 1; } }
+#perso { position: absolute; left: 40px; bottom: 6px; width: 520px; height: 820px; transform: translateX(-620px); transition: transform 1.3s cubic-bezier(.25,.9,.3,1); will-change: transform; }
+#perso.in { transform: translateX(0); }
+#perso img { position: absolute; left: -46px; top: -46px; height: 912px; display: block; visibility: hidden; transform-origin: 50% 95%; }
+#perso img.on { visibility: visible; }
+#perso.idle img { animation: bob 3.6s ease-in-out infinite; will-change: transform; }
 @keyframes bob { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-6px) rotate(.4deg); } }
 #steam { position: absolute; left: 75px; top: 50px; width: 60px; height: 120px; pointer-events: none; }
-#steam i { position: absolute; bottom: 0; width: 18px; height: 18px; border-radius: 50%; background: rgba(255,255,255,.55); filter: blur(6px); animation: steam 2.6s linear infinite; }
+#steam i { position: absolute; bottom: 0; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.5) 0%, rgba(255,255,255,.25) 40%, rgba(255,255,255,0) 70%); animation: steam 2.6s linear infinite; will-change: transform, opacity; }
 @keyframes steam { 0% { transform: translate(0,0) scale(.6); opacity: 0; } 20% { opacity: .8; } 100% { transform: translate(14px,-110px) scale(2.2); opacity: 0; } }
 #qrBox { position: absolute; left: 1531px; top: 641px; width: 245px; height: 225px; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .8s; }
 #qrBox.on { opacity: 1; }
@@ -138,3 +143,15 @@ html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; backgro
 #podTitles .titles span { background: rgba(90,13,24,.88); border: 2px solid #ffd76a; border-radius: 20px; padding: 8px 20px; font: 700 26px Montserrat; }
 #podTitles .titles b { display: block; font: 900 26px Cinzel, serif; color: #ffd76a; }
 #podTitles .titles i { font-style: normal; color: #f3e3c0; }
+
+.ini img.av { left: -9px; top: -9px; width: 88px; height: 88px; border: 0; box-shadow: none; }
+/* c'est ton tour : étiquette au-dessus de la plaque du joueur (humains seulement) */
+.seat .call { position: absolute; left: 50%; top: -112px; transform: translateX(-50%); display: none; white-space: nowrap; font: 900 30px Cinzel, serif; color: #4a2a0a; background: linear-gradient(180deg, #ffe08a, #e2a52c); border: 3px solid #fff3c4; border-radius: 26px; padding: 6px 26px; box-shadow: 0 0 0 3px #8a5a14, 0 8px 18px rgba(0,0,0,.5); z-index: 6; }
+.seat.human.turn .call { display: block; animation: callPulse 1.1s ease-in-out infinite; }
+@keyframes callPulse { 0%,100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.12); } }
+.seat.up .call { top: 132px; }
+#podNames .ph.av { border: 0; box-shadow: 0 10px 24px rgba(0,0,0,.6); width: 140px; height: 140px; }
+/* podium : écriture de style arabe */
+#podTitle { font: 400 88px Aladin, Cinzel, serif; letter-spacing: 1px; }
+#podNames .pn b { font: 400 64px Aladin, Cinzel, serif; letter-spacing: 1px; }
+#podTitles .titles b { font: 400 32px Aladin, Cinzel, serif; letter-spacing: .5px; }
