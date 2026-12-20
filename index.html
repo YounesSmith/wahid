@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0e1b3d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Wahid</title>
+<link rel="stylesheet" href="phone.css">
+</head>
+<body>
+<div id="app"></div>
+<div id="picker" hidden>
+  <h2>Choisis la couleur</h2>
+  <div class="gems">
+    <button data-c="r"><img src="assets/img/ui/gem_r.webp" alt="Grenat"><span>Grenat</span></button>
+    <button data-c="y"><img src="assets/img/ui/gem_y.webp" alt="Safran"><span>Safran</span></button>
+    <button data-c="g"><img src="assets/img/ui/gem_g.webp" alt="Émeraude"><span>Émeraude</span></button>
+    <button data-c="b"><img src="assets/img/ui/gem_b.webp" alt="Bleu"><span>Bleu</span></button>
+  </div>
+  <button class="btn ghost" id="pickNo">Annuler</button>
+</div>
+<div id="toast" hidden></div>
+<div id="netBar" hidden>Connexion à la télé…</div>
+<script src="shared/config.js"></script>
+<script src="shared/net.js"></script>
+<script src="phone.js"></script>
+</body>
+</html>

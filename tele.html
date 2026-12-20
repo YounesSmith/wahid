@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920,height=1080">
+<title>Wahid</title>
+<link rel="stylesheet" href="tv.css">
+</head>
+<body>
+<div id="stage">
+  <!-- accueil -->
+  <div id="lobby" class="scene">
+    <img class="bg" src="assets/img/accueil.webp" alt="">
+    <div class="veil"></div>
+    <img id="bigLogo" src="assets/img/ui/logo.webp" alt="">
+    <div id="perso"><img id="persoImg" src="assets/img/ui/perso1.webp" alt=""><div id="steam"></div></div>
+    <div id="qrBox"><div class="q" id="qr"></div></div>
+    <div id="qrTxt"><b>Scanne pour jouer</b><span>ou code <i id="roomCode">-----</i></span></div>
+    <div id="lobbyPlayers"></div>
+    <div id="lobbyInfo"></div>
+  </div>
+
+  <!-- réglages (miroir du téléphone de l'hôte) -->
+  <div id="settings" class="scene hide">
+    <img class="bg" src="assets/img/reglages.webp" alt="">
+    <div class="tile" id="tSolo"><b>Solo</b><span>Chacun pour soi</span></div>
+    <div class="tile" id="tDuo"><b>Duo</b><span>Équipes de deux</span></div>
+    <div class="row" id="rBots"><b>Ordinateurs</b><span></span></div>
+    <div class="row" id="rChrono"><b>Chrono (15 s par tour)</b><span></span></div>
+    <div class="row" id="rRounds"><b>Manches</b><span></span></div>
+    <div class="go" id="sGo">Réglages de la partie</div>
+  </div>
+
+  <!-- table de jeu -->
+  <div id="game" class="scene hide">
+    <img class="bg" src="assets/img/table.webp" alt="">
+    <img id="ring" src="assets/img/ui/sens_h.webp" alt="">
+    <div id="pile"></div>
+    <div id="discard"></div>
+    <div id="colorGem"><img id="gemImg" alt=""></div>
+    <div id="cumul" class="hide"><img src="assets/img/ui/cumul.webp" alt=""><span id="cumulN">+2</span></div>
+    <div id="seats"></div>
+    <img id="miniLogo" src="assets/img/ui/logo.webp" alt="">
+    <div id="roundTag"></div>
+    <div id="fly"></div>
+    <div id="tvMsg"></div>
+  </div>
+
+  <!-- fin de partie -->
+  <div id="podium" class="scene hide">
+    <img class="bg" src="assets/img/podium.webp" alt="">
+    <div id="podNames"></div>
+    <div id="podTitle"></div>
+    <div id="podRest"></div>
+  </div>
+
+  <div id="bubble"></div>
+  <div id="banner"></div>
+  <canvas id="confetti" width="1920" height="1080"></canvas>
+  <div id="toast"></div>
+  <div id="net"></div>
+</div>
+<script src="shared/config.js"></script>
+<script src="shared/net.js"></script>
+<script src="shared/qrcode.js"></script>
+<script src="shared/audio.js"></script>
+<script src="tv.js"></script>
+</body>
+</html>
