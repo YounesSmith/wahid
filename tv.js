@@ -87,6 +87,7 @@
     if (!p) return;
     switch (m.t) {
       case 'set': if (p.host && G.phase === 'lobby') setOpt(m.k, m.v); break;
+      case 'photo': p.photo = photoOk(m.photo); drawLobbyFull(); if (G.phase !== 'lobby') layoutSeats(); break;
       case 'team': if (G.phase === 'lobby') { p.team = 1 - (p.team || 0); sfx('clic', 0.6); } break;
       case 'start': if (p.host && G.phase === 'lobby') startGame(); return;
       case 'play': if (G.phase === 'play') play(p, m.id, m.color); return;
@@ -104,16 +105,17 @@
   function join(m) {
     var name = String(m.name || '').trim().slice(0, 14) || 'Joueur';
     var p = P(m.pid);
-    if (p) { p.name = name; dirty(); return; }
+    if (p) { p.name = name; if (m.photo !== undefined) p.photo = photoOk(m.photo); drawLobbyFull(); dirty(); return; }
     if (G.phase !== 'lobby') return pub(m.pid, { s: 'started' });
     if (G.players.length >= 8) return pub(m.pid, { s: 'full' });
-    p = { pid: m.pid, name: name, bot: !!m.bot, hand: [], wins: 0, team: 0, said: false, seen: Date.now() };
+    p = { pid: m.pid, name: name, bot: !!m.bot, hand: [], wins: 0, team: 0, said: false, seen: Date.now(), photo: photoOk(m.photo) };
     G.players.push(p);
     var t1 = humans().filter(function (x) { return x !== p && x.team === 1; }).length, t0 = humans().length - 1 - t1; p.team = t0 > t1 ? 1 : 0;
     fixHost();
     sfx(['oud1', 'oud2', 'oud3'][rnd(3)], 0.8);
     dirty();
   }
+  function photoOk(x) { return typeof x === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(x) && x.length < 60000 ? x : null; }
   function fixHost() { var h = humans(); G.players.forEach(function (p) { p.host = false; }); if (h[0]) h[0].host = true; }
   function setOpt(k, v) {
     var s = G.set, maxBots = Math.max(0, 8 - humans().length);
@@ -140,7 +142,7 @@
     if (G.phase === 'play') {
       var mine = cur() === p && !G.busy;
       v.s = 'play';
-      v.hand = p.hand.map(function (c) { return { id: c.id, i: cname(c), ok: mine && (G.drawnId ? c.id === G.drawnId : canPlay(c)), w: isWild(c) }; });
+      v.hand = p.hand.map(function (c) { return { id: c.id, i: cname(c), w: isWild(c), c: c.c, v: c.v }; });
       v.top = top() ? cname(top()) : null; v.color = G.color; v.pending = G.pending; v.pendType = G.pendType;
       v.myTurn = mine; v.turnName = cur() ? cur().name : ''; v.drawn = mine ? G.drawnId : null; v.dir = G.dir;
       v.canWahid = p.hand.length <= 2 && !p.said && (mine || G.vuln === p.pid);
@@ -153,6 +155,7 @@
     if (G.phase === 'roundEnd' || G.phase === 'over') {
       v.s = G.phase; v.winner = G.lastWinner ? G.lastWinner.name : ''; v.winTeam = G.lastWinner ? G.lastWinner.team : null;
       v.ranking = ranking().map(function (r) { return { name: r.name, sub: r.sub, wins: r.wins }; });
+      if (G.phase === 'over') v.titles = titles();
       return pub(p.pid, v);
     }
   }
@@ -160,9 +163,10 @@
   /* ---------- scènes ---------- */
   function showScene(n) { ['lobby', 'settings', 'game', 'podium'].forEach(function (s) { $(s).classList.toggle('hide', s !== n); }); }
   function plaqueHTML(p, cls) {
-    return '<img class="pl" src="' + UI + 'plaque.webp" alt=""><div class="ini">' + esc((p.name[0] || '?').toUpperCase()) + '</div><div class="nm">' + esc(p.name) + '</div>' +
+    return '<img class="pl" src="' + UI + 'plaque.webp" alt=""><div class="ini">' + (p.photo ? '<img src="' + p.photo + '" alt="">' : esc((p.name[0] || '?').toUpperCase())) + '</div><div class="nm">' + esc(p.name) + '</div>' +
       (G.set.mode === 'duo' ? '<img class="tb" src="' + UI + (p.team ? 'equipe_b' : 'equipe_g') + '.webp" alt="">' : (p.bot ? '<img class="tb" src="' + UI + 'ordi.webp" alt="">' : ''));
   }
+  function drawLobbyFull() { $('lobbyPlayers').innerHTML = ''; drawLobby(); }
   function drawLobby() {
     if (G.phase !== 'lobby') return;
     var box = $('lobbyPlayers'), have = {};
@@ -190,15 +194,26 @@
   }
 
   /* ---------- intro (dédicace) ---------- */
+  function preloadAll(cb) {
+    var list = ['accueil', 'table', 'reglages', 'podium'].map(function (n) { return 'assets/img/' + n + '.webp'; })
+      .concat(['logo', 'perso1', 'perso2', 'perso3', 'plaque', 'badge', 'sens_h', 'sens_ah', 'gem_r', 'gem_y', 'gem_g', 'gem_b', 'cumul', 'sablier', 'bulle_wahid', 'bulle_contre', 'ordi', 'equipe_g', 'equipe_b'].map(function (n) { return UI + n + '.webp'; }))
+      .concat([CARD + 'back.webp']);
+    var left = list.length, done = false, bar = $('loadBar');
+    function one() { left--; if (bar) bar.style.width = Math.round(100 * (list.length - left) / list.length) + '%'; if (left <= 0) fin(); }
+    function fin() { if (done) return; done = true; var l = $('loading'); if (l) { l.classList.add('off'); setTimeout(function () { l.parentNode && l.parentNode.removeChild(l); }, 700); } cb(); }
+    list.forEach(function (u) { var im = new Image(); im.onload = im.onerror = one; im.src = u; });
+    setTimeout(fin, 9000);
+  }
   function intro() {
     var pi = $('persoImg'), pe = $('perso');
     showScene('lobby');
+    A.music('musique_accueil');
     later(function () { pe.classList.add('in'); sfx('oud1', 0.9); }, 300);
     later(function () { sfx('darb_tek', 0.8); }, 900);
     later(function () { pi.src = UI + 'perso2.webp'; sfx('darb_dum', 0.9); steam(true); }, 1900);
     later(function () { pi.src = UI + 'perso3.webp'; sfx('oud2', 0.9); }, 2900);
     later(function () { $('bigLogo').classList.add('on'); sfx('darb_roll', 1); }, 3300);
-    later(function () { $('qrBox').classList.add('on'); $('qrTxt').classList.add('on'); A.music('musique_accueil'); }, 3900);
+    later(function () { $('qrBox').classList.add('on'); $('qrTxt').classList.add('on'); }, 3900);
     later(function () { pi.src = UI + 'perso2.webp'; pe.classList.add('idle'); }, 4600);
     // clin d'œil de temps en temps
     setInterval(function () { if (G.phase !== 'lobby') return; pi.src = UI + 'perso3.webp'; setTimeout(function () { pi.src = UI + 'perso2.webp'; }, 900); }, 9000);
@@ -304,7 +319,7 @@
       while (Math.abs(t0.length - t1.length) > 1) { var mv = (t0.length > t1.length ? t0 : t1).pop(); mv.team = 1 - mv.team; (mv.team ? t1 : t0).push(mv); }
       G.players = []; for (var j = 0; j < Math.max(t0.length, t1.length); j++) { if (t0[j]) G.players.push(t0[j]); if (t1[j]) G.players.push(t1[j]); }
     } else if (G.players.length < 2) { G.players.push({ pid: 'bot0', name: BOTN[0], bot: true, hand: [], wins: 0 }); toast('Il faut 2 joueurs : j\'ajoute un ordinateur'); }
-    G.players.forEach(function (p) { p.wins = 0; p.said = false; });
+    G.players.forEach(function (p) { p.wins = 0; p.said = false; p.st = { w4: 0, contre: 0, fail: 0 }; });
     G.round = 0; G.starter = rnd(G.players.length);
     A.music('musique_jeu');
     showScene('game'); layoutSeats(); drawPile();
@@ -367,7 +382,8 @@
   function play(p, id, color) {
     if (cur() !== p || G.busy) return;
     var c = null; p.hand.forEach(function (x) { if (x.id === id) c = x; });
-    if (!c || !canPlay(c) || (G.drawnId && G.drawnId !== c.id)) return;
+    if (!c) return;
+    if (!canPlay(c) || (G.drawnId && G.drawnId !== c.id)) return badPlay(p, c);
     if (isWild(c) && COLORS.indexOf(color) < 0) color = bestColor(p);
     closeVuln(p.pid);
     clearTurnTimers(); G.timerEnd = 0; G.busy = true;
@@ -381,8 +397,8 @@
       if (isWild(c)) { G.color = color; $('colorGem').classList.remove('pulse'); void $('colorGem').offsetWidth; $('colorGem').classList.add('pulse'); }
       else G.color = c.c;
       if (c.v === 'p2') { G.pending += 2; G.pendType = 'p2'; sfx(G.pending > 2 ? 'darb_phrase' : 'darb_dum', 1); banner(G.pending > 2 ? 'Et ça continue ! +' + G.pending : '+2 !'); bump(); }
-      else if (c.v === 'wild4') { G.pending += 4; G.pendType = 'w4'; sfx('darb_phrase', 1); sfx('oud3', 0.8); banner((G.pending > 4 ? 'Et ça continue ! +' : '+') + G.pending + ' · ' + CNAME[color]); bump(); }
-      else if (c.v === 'wild') { sfx('joker', 0.8); sfx('oud2', 0.9); banner('Couleur : ' + CNAME[color]); }
+      else if (c.v === 'wild4') { G.pending += 4; G.pendType = 'w4'; p.st.w4++; sfx('darb_phrase', 1); sfx('oud3', 0.45); banner((G.pending > 4 ? 'Et ça continue ! +' : '+') + G.pending + ' · ' + CNAME[color]); bump(); }
+      else if (c.v === 'wild') { sfx('the_verse', 0.7); sfx('oud2', 0.45); banner('Couleur : ' + CNAME[color]); }
       else if (c.v === 'rev') { G.dir = -G.dir; sfx('whoosh', 0.9); banner('Changement de sens !'); if (G.players.length === 2) skip = 1; }
       else if (c.v === 'skip') { skip = 1; sfx('darb_tek', 1); banner('Passe ton tour, ' + G.players[nextIdx(i)].name + ' !'); }
       if (p.hand.length === 1 && !p.said) {
@@ -395,6 +411,18 @@
       beginTurn();
     }, 480);
     dirty();
+  }
+  function badPlay(p, c) {
+    closeVuln(p.pid);
+    clearTurnTimers(); G.timerEnd = 0; G.busy = true; G.drawnId = null;
+    p.st.fail++;
+    var k = 2 + G.pending; G.pending = 0; G.pendType = '';
+    sfx('buzz', 0.7); sfx('darb_dum', 0.8);
+    var i = G.turn;
+    fly(seatPos[i], DISC, img(c), function () { fly(DISC, seatPos[i], img(c), null, 420); }, 420);
+    banner('Carte interdite ! ' + p.name + ' pioche ' + k);
+    pub(p.pid, { s: 'oops', card: cname(c), k: k, me: { name: p.name } });
+    later(function () { takeCards(p, k, function () { G.busy = false; G.turn = nextIdx(G.turn); beginTurn(); }); }, 900);
   }
   function bump() { var e = $('cumul'); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
   function takeCards(p, k, cb) {
@@ -423,7 +451,7 @@
     takeCards(p, 1, function () {
       G.busy = false;
       var c = p.hand.filter(function (x) { return before.indexOf(x) < 0; })[0] || null;
-      if (!forced && c && canPlay(c)) {
+      if (!forced && c && (!p.bot || canPlay(c))) {
         G.drawnId = c.id; drawGame(); dirty();
         if (p.bot) botTimer = later(function () { play(p, c.id, bestColor(p)); }, 900);
         else if (G.set.chrono) { G.timerEnd = Date.now() + 8000 / VITE; turnTimer = setTimeout(function () { timeUp(p); }, 8000 / VITE); }
@@ -446,7 +474,7 @@
   function contre(p) {
     var v = G.vuln && P(G.vuln);
     if (!v || v === p || !opponents(p, v)) return;
-    G.vuln = null;
+    G.vuln = null; if (p.st) p.st.contre++;
     bubble('bulle_contre', p.name + ' contre ' + v.name + ' !'); sfx('voix_contre', 1, { duck: 2200, level: 0.25 }); sfx('buzz', 0.5);
     later(function () { takeCards(v, 2); banner(v.name + ' pioche 2 cartes'); }, 900);
     dirty();
@@ -497,20 +525,33 @@
   function teamName(t) { return t ? 'Bleue' : 'Émeraude'; }
   function ranking() {
     if (G.set.mode === 'duo') {
-      var t = [0, 1].map(function (k) { var m = G.players.filter(function (p) { return p.team === k; }); return { name: 'Équipe ' + teamName(k), sub: m.map(function (p) { return p.name; }).join(' & '), wins: m[0] ? m[0].wins : 0, left: m.reduce(function (a, p) { return a + p.hand.length; }, 0) }; });
+      var t = [0, 1].map(function (k) { var m = G.players.filter(function (p) { return p.team === k; }); return { name: 'Équipe ' + teamName(k), sub: m.map(function (p) { return p.name; }).join(' & '), photos: m.map(function (p) { return p.photo; }).filter(Boolean), wins: m[0] ? m[0].wins : 0, left: m.reduce(function (a, p) { return a + p.hand.length; }, 0) }; });
       return t.sort(function (a, b) { return b.wins - a.wins || a.left - b.left; });
     }
-    return G.players.map(function (p) { return { name: p.name, sub: G.set.rounds > 1 ? p.wins + ' manche' + (p.wins > 1 ? 's' : '') + ' gagnée' + (p.wins > 1 ? 's' : '') : (p.hand.length ? p.hand.length + ' carte' + (p.hand.length > 1 ? 's' : '') + ' en main' : 'Plus aucune carte !'), wins: p.wins, left: p.hand.length }; })
+    return G.players.map(function (p) { return { name: p.name, sub: G.set.rounds > 1 ? p.wins + ' manche' + (p.wins > 1 ? 's' : '') + ' gagnée' + (p.wins > 1 ? 's' : '') : (p.hand.length ? p.hand.length + ' carte' + (p.hand.length > 1 ? 's' : '') + ' en main' : 'Plus aucune carte !'), wins: p.wins, left: p.hand.length, photos: p.photo ? [p.photo] : [] }; })
       .sort(function (a, b) { return b.wins - a.wins || a.left - b.left; });
+  }
+  function titles() {
+    var out = [];
+    [['w4', 'Roi du +4'], ['contre', 'Le Vigilant'], ['fail', 'Le Distrait']].forEach(function (d) {
+      var best = null; G.players.forEach(function (p) { if (p.st && p.st[d[0]] > 0 && (!best || p.st[d[0]] > best.st[d[0]])) best = p; });
+      if (best) out.push({ t: d[1], name: best.name, n: best.st[d[0]] });
+    });
+    return out;
   }
   function showPodium() {
     showScene('podium'); A.music(null); sfx('victoire', 1); later(function () { if (G.phase === 'over') A.music('musique_accueil'); }, 17500);
     confetti(14000);
     var r = ranking(), pos = [{ x: 959, y: 395 }, { x: 482, y: 520 }, { x: 1435, y: 572 }], h = '';
-    r.slice(0, 3).forEach(function (x, i) { h += '<div class="pn" style="left:' + pos[i].x + 'px;top:' + pos[i].y + 'px;animation-delay:' + (1.2 - i * 0.4) + 's"><b>' + esc(x.name) + '</b><span>' + esc(x.sub) + '</span></div>'; });
+    r.slice(0, 3).forEach(function (x, i) {
+      var ph = (x.photos || []).map(function (u) { return '<img class="ph" src="' + u + '" alt="">'; }).join('');
+      h += '<div class="pn" style="left:' + pos[i].x + 'px;top:' + (pos[i].y - (ph ? 150 : 0)) + 'px;animation-delay:' + (1.2 - i * 0.4) + 's">' + (ph ? '<div class="phs">' + ph + '</div>' : '') + '<b>' + esc(x.name) + '</b><span>' + esc(x.sub) + '</span></div>';
+    });
     $('podNames').innerHTML = h;
     $('podTitle').textContent = 'Bravo ' + r[0].name + ' !';
-    $('podRest').textContent = r.length > 3 ? 'Ensuite : ' + r.slice(3).map(function (x) { return x.name; }).join(', ') : 'Rejouer : OK sur la télécommande ou bouton sur le téléphone de l\'hôte';
+    var tt = titles();
+    $('podTitles').innerHTML = tt.length ? '<div class="titles">' + tt.map(function (t) { return '<span><b>' + esc(t.t) + '</b>' + esc(t.name) + ' <i>(' + t.n + ')</i></span>'; }).join('') + '</div>' : '';
+    $('podRest').innerHTML = (r.length > 3 ? 'Ensuite : ' + esc(r.slice(3).map(function (x) { return x.name; }).join(', ')) : 'Rejouer : OK sur la télécommande ou bouton sur le téléphone de l\'hôte');
     dirty();
   }
   function backToLobby() {
@@ -545,8 +586,8 @@
   });
   try { ['MediaPlayPause', 'MediaPlay', 'MediaPause'].forEach(function (n) { tizen.tvinputdevice.registerKey(n); }); } catch (x) {}
 
-  A.preload(['oud1', 'oud2', 'oud3', 'darb_dum', 'darb_tek', 'darb_phrase', 'darb_roll', 'pose1', 'pose2', 'pose3', 'pose4', 'pioche1', 'pioche2', 'pioche3', 'melange', 'distrib', 'voix_wahid', 'voix_contre', 'buzz', 'tic', 'whoosh', 'joker', 'clic', 'victoire']);
-  drawSettings(); intro();
+  A.preload(['the_verse', 'oud1', 'oud2', 'oud3', 'darb_dum', 'darb_tek', 'darb_phrase', 'darb_roll', 'pose1', 'pose2', 'pose3', 'pose4', 'pioche1', 'pioche2', 'pioche3', 'melange', 'distrib', 'voix_wahid', 'voix_contre', 'buzz', 'tic', 'whoosh', 'joker', 'clic', 'victoire']);
+  drawSettings(); preloadAll(intro);
 
   // tests : ?bots=N ajoute N ordinateurs au salon, ?auto=1 lance tout seul
   var nb = Number(Q.get('bots')) || 0;
