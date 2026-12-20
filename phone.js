@@ -80,6 +80,7 @@
     }).join('') + '</div>';
   }
   S.lobby = function () {
+    if (!myPhoto && V.me && V.me.photo) { myPhoto = V.me.photo; ls('wh_photo', myPhoto); }
     var v = V, s = v.set, h = '<img class="logo" src="' + UI + 'logo.webp" alt="">';
     h += '<div class="frame">' + photoHTML() + '<h2>Salut ' + esc(v.me.name) + ' !</h2><button class="btn ghost" id="ph">' + (myPhoto ? 'Changer ma photo' : 'Ajouter ma photo') + '</button>' + chips(v.players);
     if (s.mode === 'duo') h += '<div class="teamPick"><button class="g' + (v.me.team === 0 ? ' on' : '') + '" id="tg">Équipe Émeraude</button><button class="b' + (v.me.team === 1 ? ' on' : '') + '" id="tb">Équipe Bleue</button></div>';
@@ -88,6 +89,7 @@
       h += '<div class="frame"><h2>Réglages</h2>' +
         '<div class="opt">Mode<div class="seg"><button data-k="mode" data-v="solo" class="' + (s.mode === 'solo' ? 'on' : '') + '">Solo</button><button data-k="mode" data-v="duo" class="' + (s.mode === 'duo' ? 'on' : '') + '">Duo</button></div></div>' +
         '<div class="opt">Ordinateurs<div class="stepper"><button id="bm">−</button><b>' + s.bots + '</b><button id="bp">+</button></div></div>' +
+        (s.bots ? '<div class="opt">Niveau<div class="seg lvl">' + [['facile', 'Facile'], ['moyen', 'Moyen'], ['difficile', 'Difficile']].map(function (l) { return '<button data-k="level" data-v="' + l[0] + '" class="' + ((s.level || 'moyen') === l[0] ? 'on' : '') + '">' + l[1] + '</button>'; }).join('') + '</div></div>' : '') +
         '<div class="opt">Chrono 15 s<div class="seg"><button data-k="chrono" data-v="1" class="' + (s.chrono ? 'on' : '') + '">Oui</button><button data-k="chrono" data-v="0" class="' + (!s.chrono ? 'on' : '') + '">Non</button></div></div>' +
         '<div class="opt">Manches<div class="seg">' + [1, 3, 5].map(function (r) { return '<button data-k="rounds" data-v="' + r + '" class="' + (s.rounds === r ? 'on' : '') + '">' + r + '</button>'; }).join('') + '</div></div>' +
         '<button class="btn" id="start">Lancer la partie</button></div>';
@@ -105,6 +107,7 @@
   S.play = function (prev) {
     var v = V;
     if (v.myTurn && !(prev && prev.myTurn)) vib([40, 60, 40]);
+    if (v.canContre && !(prev && prev.canContre)) vib([80, 40, 80, 40, 80]);
     if (prev && prev.hand && v.hand && v.hand.length > prev.hand.length + 1) vib([90, 50, 90]);
     var others = v.players.filter(function (p) { return p.pid !== pid; });
     var h = '';

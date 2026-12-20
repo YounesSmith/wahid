@@ -7,6 +7,13 @@
   var CARD = 'assets/img/cards/', UI = 'assets/img/ui/';
   var COLORS = ['r', 'y', 'g', 'b'];
   var CNAME = { r: 'Grenat', y: 'Safran', g: 'Émeraude', b: 'Bleu Majorelle' };
+  // niveaux des ordinateurs : say = chance de dire Wahid, sayT = délai, contre = chance de contrer, cT = délai, err = chance de poser une carte interdite
+  var LV = {
+    facile: { nom: 'Facile', say: 0.5, sayT: [3000, 1000], contre: 0.2, cT: [3000, 1500], err: 0.1 },
+    moyen: { nom: 'Moyen', say: 0.8, sayT: [2000, 1000], contre: 0.5, cT: [2000, 1000], err: 0 },
+    difficile: { nom: 'Difficile', say: 1, sayT: [1300, 400], contre: 0.8, cT: [1000, 1000], err: 0 }
+  };
+  function lv() { return LV[G.set.level] || LV.moyen; }
   var BOTN = ['Sidi Ordi', 'Lalla Puce', 'Moulay Bot', 'Hajja Pixel', 'Hadj Wifi', 'Lalla Octet', 'Sidi Clavier', 'Moulay Robot'];
   var TURN_MS = 15000;
   function rnd(n) { return Math.floor(Math.random() * n); }
@@ -43,7 +50,7 @@
 
   /* ---------- état ---------- */
   var G = {
-    phase: 'lobby', players: [], set: { mode: 'solo', bots: 0, chrono: true, rounds: 1 },
+    phase: 'lobby', players: [], set: { mode: 'solo', bots: 0, chrono: true, rounds: 1, level: 'moyen' },
     deck: [], disc: [], color: 'r', dir: 1, turn: 0, pending: 0, pendType: '', vuln: null, drawnId: null,
     round: 0, timerEnd: 0, busy: false, editing: false, lastWinner: null, starter: 0
   };
@@ -122,6 +129,7 @@
     if (k === 'mode') s.mode = v === 'duo' ? 'duo' : 'solo';
     if (k === 'bots') s.bots = Math.max(0, Math.min(maxBots, Number(v) || 0));
     if (k === 'chrono') s.chrono = !!v;
+    if (k === 'level') s.level = LV[v] ? v : 'moyen';
     if (k === 'rounds') s.rounds = [1, 3, 5].indexOf(Number(v)) >= 0 ? Number(v) : 1;
     sfx('clic', 0.6); drawSettings();
     if (G.phase === 'lobby') { showScene('settings'); clearTimeout(setOpt.t); setOpt.t = setTimeout(function () { if (G.phase === 'lobby') showScene('lobby'); }, 4500); }
@@ -136,7 +144,7 @@
   }
   function send(p) {
     if (p.bot) return;
-    var v = { me: { name: p.name, team: p.team, host: !!p.host, wins: p.wins }, set: G.set, players: plist(), mode: G.set.mode, round: G.round, need: need() };
+    var v = { me: { name: p.name, team: p.team, host: !!p.host, wins: p.wins, photo: p.photo || null }, set: G.set, players: plist(), mode: G.set.mode, round: G.round, need: need() };
     if (G.phase === 'lobby') { v.s = 'lobby'; v.maxBots = Math.max(0, 8 - humans().length); return pub(p.pid, v); }
     if (G.phase === 'deal') { v.s = 'deal'; return pub(p.pid, v); }
     if (G.phase === 'play') {
@@ -181,13 +189,13 @@
     Object.keys(have).forEach(function (k) { if (!keep[k]) box.removeChild(have[k]); });
     var s = G.set, n = G.players.length;
     $('lobbyInfo').innerHTML = '<span class="pill">' + (n ? n + ' joueur' + (n > 1 ? 's' : '') + ' · ' : 'En attente des joueurs · ') + (s.mode === 'duo' ? 'Duo' : 'Solo') +
-      (s.bots ? ' · ' + s.bots + ' ordinateur' + (s.bots > 1 ? 's' : '') : '') + (s.chrono ? ' · chrono' : '') + (s.rounds > 1 ? ' · ' + s.rounds + ' manches' : '') + '</span>' +
+      (s.bots ? ' · ' + s.bots + ' ordinateur' + (s.bots > 1 ? 's' : '') + ' (' + lv().nom + ')' : '') + (s.chrono ? ' · chrono' : '') + (s.rounds > 1 ? ' · ' + s.rounds + ' manches' : '') + '</span>' +
       '<small>' + (n ? 'L\'hôte lance la partie depuis son téléphone (ou touche OK)' : 'Scanne le QR code avec ton téléphone') + '</small>';
   }
   function drawSettings() {
     var s = G.set;
     $('tSolo').classList.toggle('on', s.mode === 'solo'); $('tDuo').classList.toggle('on', s.mode === 'duo');
-    $('rBots').querySelector('span').textContent = s.bots ? s.bots : 'Aucun';
+    $('rBots').querySelector('span').textContent = s.bots ? s.bots + ' · ' + lv().nom : 'Aucun';
     $('rChrono').querySelector('span').textContent = s.chrono ? 'Oui' : 'Non';
     $('rRounds').querySelector('span').textContent = s.rounds === 1 ? '1 manche' : s.rounds + ' manches';
     drawLobby();
@@ -208,15 +216,26 @@
     var pi = $('persoImg'), pe = $('perso');
     showScene('lobby');
     A.music('musique_accueil');
+    pi.src = UI + 'perso1.webp';
     later(function () { pe.classList.add('in'); sfx('oud1', 0.9); }, 300);
-    later(function () { sfx('darb_tek', 0.8); }, 900);
-    later(function () { pi.src = UI + 'perso2.webp'; sfx('darb_dum', 0.9); steam(true); }, 1900);
-    later(function () { pi.src = UI + 'perso3.webp'; sfx('oud2', 0.9); }, 2900);
-    later(function () { $('bigLogo').classList.add('on'); sfx('darb_roll', 1); }, 3300);
-    later(function () { $('qrBox').classList.add('on'); $('qrTxt').classList.add('on'); }, 3900);
-    later(function () { pi.src = UI + 'perso2.webp'; pe.classList.add('idle'); }, 4600);
-    // clin d'œil de temps en temps
-    setInterval(function () { if (G.phase !== 'lobby') return; pi.src = UI + 'perso3.webp'; setTimeout(function () { pi.src = UI + 'perso2.webp'; }, 900); }, 9000);
+    later(function () { sfx('the_verse', 0.5); }, 1000);
+    later(function () { $('bigLogo').classList.add('on'); sfx('darb_roll', 1); }, 2600);
+    later(function () { $('qrBox').classList.add('on'); $('qrTxt').classList.add('on'); }, 3200);
+    later(function () { pe.classList.add('idle'); persoLoop(); }, 4200);
+  }
+  // boucle de l'accueil : il verse le thé, tend le verre, fait un clin d'œil
+  function persoLoop() {
+    var pi = $('persoImg'), first = true;
+    function cycle() {
+      if (G.phase !== 'lobby') return later(cycle, 2000);
+      if (!first) { pi.src = UI + 'perso1.webp'; steam(false); sfx('the_verse', 0.3); }
+      first = false;
+      later(function () { pi.src = UI + 'perso2.webp'; steam(true); }, 4000);
+      later(function () { pi.src = UI + 'perso3.webp'; }, 9000);
+      later(function () { pi.src = UI + 'perso2.webp'; }, 9900);
+      later(cycle, 11000);
+    }
+    cycle();
   }
   function steam(on) {
     var s = $('steam'); s.innerHTML = '';
@@ -400,10 +419,10 @@
       else if (c.v === 'wild4') { G.pending += 4; G.pendType = 'w4'; p.st.w4++; sfx('darb_phrase', 1); sfx('oud3', 0.45); banner((G.pending > 4 ? 'Et ça continue ! +' : '+') + G.pending + ' · ' + CNAME[color]); bump(); }
       else if (c.v === 'wild') { sfx('the_verse', 0.7); sfx('oud2', 0.45); banner('Couleur : ' + CNAME[color]); }
       else if (c.v === 'rev') { G.dir = -G.dir; sfx('whoosh', 0.9); banner('Changement de sens !'); if (G.players.length === 2) skip = 1; }
-      else if (c.v === 'skip') { skip = 1; sfx('darb_tek', 1); banner('Passe ton tour, ' + G.players[nextIdx(i)].name + ' !'); }
+      else if (c.v === 'skip') { skip = 1; sfx('darb_dum', 1); sfx('oud3', 0.4); banner('Passe ton tour, ' + G.players[nextIdx(i)].name + ' !'); }
       if (p.hand.length === 1 && !p.said) {
         G.vuln = p.pid;
-        if (p.bot && Math.random() < 0.85) later(function () { if (G.vuln === p.pid) wahid(p); }, 600 + rnd(900));
+        if (p.bot && Math.random() < lv().say) later(function () { if (G.vuln === p.pid) wahid(p); }, lv().sayT[0] + rnd(lv().sayT[1]));
         scheduleBotContre(p);
       }
       if (p.hand.length === 0) { G.busy = false; return winRound(p); }
@@ -421,7 +440,7 @@
     var i = G.turn;
     fly(seatPos[i], DISC, img(c), function () { fly(DISC, seatPos[i], img(c), null, 420); }, 420);
     banner('Carte interdite ! ' + p.name + ' pioche ' + k);
-    pub(p.pid, { s: 'oops', card: cname(c), k: k, me: { name: p.name } });
+    if (!p.bot) pub(p.pid, { s: 'oops', card: cname(c), k: k, me: { name: p.name } });
     later(function () { takeCards(p, k, function () { G.busy = false; G.turn = nextIdx(G.turn); beginTurn(); }); }, 900);
   }
   function bump() { var e = $('cumul'); e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
@@ -481,8 +500,8 @@
   }
   function scheduleBotContre(off) {
     G.players.forEach(function (b) {
-      if (!b.bot || b === off || !opponents(b, off) || Math.random() > 0.55) return;
-      later(function () { if (G.vuln === off.pid && !off.said) contre(b); }, 1500 + rnd(1800));
+      if (!b.bot || b === off || !opponents(b, off) || Math.random() > lv().contre) return;
+      later(function () { if (G.vuln === off.pid && !off.said) contre(b); }, lv().cT[0] + rnd(lv().cT[1]));
     });
   }
 
@@ -493,18 +512,30 @@
   }
   function botTurn(p) {
     if (cur() !== p || G.phase !== 'play' || G.busy) return;
-    if (p.hand.length <= 2 && !p.said && Math.random() < 0.85) wahid(p);
-    var ok = p.hand.filter(canPlay);
+    var L = G.set.level, ok = p.hand.filter(canPlay);
+    if (L === 'facile') {
+      var bad = p.hand.filter(function (c) { return !canPlay(c); });
+      if (bad.length && Math.random() < lv().err) return play(p, bad[rnd(bad.length)].id, bestColor(p));
+      if (!ok.length) return draw(p);
+      var pick = ok[rnd(ok.length)];
+      return play(p, pick.id, COLORS[rnd(4)]);
+    }
     if (!ok.length) return draw(p);
-    var nx = G.players[nextIdx(G.turn)], danger = nx.hand.length <= 2 && opponents(p, nx);
+    var nx = G.players[nextIdx(G.turn)], lim = L === 'difficile' ? 3 : 2, danger = nx.hand.length <= lim && opponents(p, nx);
+    var mate = !opponents(p, nx) && nx !== p;
     function score(c) {
       var s = 0;
       if (isWild(c)) s -= 30; if (c.v === 'wild4') s -= 10;
       if (c.c === G.color) s += 10;
       if (['p2', 'skip', 'rev'].indexOf(c.v) >= 0) s += danger ? 40 : -5;
       if (c.v === 'wild4' && danger) s += 45;
+      if (L === 'difficile') {
+        if (mate && ['p2', 'skip', 'wild4'].indexOf(c.v) >= 0) s -= 40; // ne pas attaquer son équipier
+        if (p.hand.length <= 3 && !isWild(c)) s += 8; // se débarrasser vite
+        if (G.pending && (c.v === 'p2' || c.v === 'wild4')) s += 30;
+      }
       if (!isNaN(+c.v)) s += +c.v * 0.5;
-      return s + Math.random() * 3;
+      return s + Math.random() * (L === 'difficile' ? 1 : 3);
     }
     ok.sort(function (a, b) { return score(b) - score(a); });
     play(p, ok[0].id, bestColor(p));
@@ -595,6 +626,7 @@
   if (Q.get('duo')) G.set.mode = 'duo';
   if (Q.get('manches')) G.set.rounds = Number(Q.get('manches'));
   if (Q.get('nochrono')) G.set.chrono = false;
+  if (Q.get('niveau')) G.set.level = Q.get('niveau');
   if (Q.get('auto')) later(startGame, 5200);
   window.WAHID_TV = { G: G, room: room, start: startGame, onMsg: onMsg, phoneUrl: phoneUrl };
 })();

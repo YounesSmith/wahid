@@ -32,7 +32,7 @@ html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; backgro
 #lobbyPlayers { position: absolute; left: 520px; top: 560px; width: 940px; display: flex; flex-wrap: wrap; gap: 14px 22px; justify-content: center; }
 .lp { position: relative; width: 300px; height: 118px; animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
 .lp img.pl { position: absolute; inset: 0; width: 300px; height: 118px; }
-.lp .ini { position: absolute; left: 16px; top: 24px; width: 70px; height: 70px; display: flex; align-items: center; justify-content: center; font: 900 30px Cinzel, serif; color: #ffd76a; }
+.lp .ini { position: absolute; left: 28px; top: 25px; width: 70px; height: 70px; display: flex; align-items: center; justify-content: center; font: 900 30px Cinzel, serif; color: #ffd76a; }
 .lp .nm { position: absolute; left: 108px; top: 33px; width: 168px; height: 52px; display: flex; align-items: center; justify-content: center; color: #4a2a0a; font: 800 26px Montserrat, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lp .tb { position: absolute; right: -14px; top: -14px; width: 46px; }
 .lp .host { position: absolute; left: 92px; top: -18px; background: #ffd76a; color: #4a2a0a; font: 800 15px Montserrat; padding: 2px 10px; border-radius: 10px; }
@@ -75,7 +75,7 @@ html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; backgro
 #roundTag { position: absolute; right: 26px; top: 20px; font: 800 24px Montserrat; background: rgba(14,27,61,.8); border: 2px solid #c99a3a; border-radius: 22px; padding: 8px 22px; }
 .seat { position: absolute; width: 300px; height: 118px; margin: -59px 0 0 -150px; transition: transform .3s; }
 .seat img.pl { position: absolute; inset: 0; width: 300px; height: 118px; }
-.seat .ini { position: absolute; left: 16px; top: 24px; width: 70px; height: 70px; display: flex; align-items: center; justify-content: center; font: 900 30px Cinzel, serif; color: #ffd76a; }
+.seat .ini { position: absolute; left: 28px; top: 25px; width: 70px; height: 70px; display: flex; align-items: center; justify-content: center; font: 900 30px Cinzel, serif; color: #ffd76a; }
 .seat .nm { position: absolute; left: 108px; top: 33px; width: 168px; height: 52px; display: flex; align-items: center; justify-content: center; color: #4a2a0a; font: 800 26px Montserrat; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seat .cnt { position: absolute; right: -26px; top: -30px; width: 72px; height: 72px; }
 .seat .cnt img { width: 72px; height: 72px; }
@@ -130,7 +130,7 @@ html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; backgro
 #loading .lb i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e2a52c, #ffe08a); transition: width .3s; }
 #loading p { font: 700 28px Montserrat; color: #f3e3c0; margin-top: 22px; }
 /* photos */
-.ini img { width: 70px; height: 70px; border-radius: 50%; object-fit: cover; display: block; }
+.ini img { position: absolute; left: -7px; top: -7px; width: 84px; height: 84px; border-radius: 50%; object-fit: cover; display: block; border: 3px solid #ffd76a; box-sizing: border-box; box-shadow: 0 0 0 2px #8a5a14, 0 4px 10px rgba(0,0,0,.5); }
 #podNames .phs { display: flex; justify-content: center; gap: 10px; margin-bottom: 8px; }
 #podNames .ph { width: 130px; height: 130px; border-radius: 50%; object-fit: cover; border: 6px solid #ffd76a; box-shadow: 0 0 0 3px #8a5a14, 0 10px 24px rgba(0,0,0,.6); }
 #podTitles { position: absolute; left: 0; right: 0; top: 130px; }

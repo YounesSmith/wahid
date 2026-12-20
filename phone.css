@@ -85,3 +85,8 @@ h1 { font-size: 30px; } h2 { font-size: 23px; }
 .selfie span { font-size: 42px; }
 .sortbar { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-weight: 800; color: #e8dcc0; }
 .sortbar button { font: 800 14px Montserrat; padding: 7px 12px; border-radius: 12px; border: 2px solid #c99a3a; background: transparent; color: #f3d38a; }
+
+/* Contre Wahid : clignote en rouge quand on peut contrer */
+#contre.hot { animation: contreFlash .55s ease-in-out infinite; }
+@keyframes contreFlash { 0%,100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255,60,60,0); filter: brightness(1); } 50% { transform: scale(1.12); box-shadow: 0 0 0 6px rgba(255,80,80,.85), 0 0 30px rgba(255,40,40,.9); filter: brightness(1.35); } }
+.seg.lvl button { padding-left: 10px; padding-right: 10px; font-size: 15px; }
