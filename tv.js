@@ -78,6 +78,7 @@
   var net = new YF.Net.Client({
     onStatus: function (ok) {
       $('net').textContent = (ok ? '● ' : '○ ') + 'Partie ' + room;
+      netState(ok);
       if (ok) try { var qr = qrcode(0, 'M'); qr.addData(phoneUrl + '&broker=' + encodeURIComponent(net.url())); qr.make(); $('qr').innerHTML = qr.createImgTag(6, 0); } catch (e) {}
     },
     onMessage: function (topic, m) { if (topic === T + 'tv' && m && m.pid) onMsg(m); }
@@ -229,7 +230,7 @@
     try { if (document.fonts && document.fonts.load) Promise.all(['900 40px Cinzel', '400 40px Aladin', '800 20px Montserrat'].map(function (f) { return document.fonts.load(f); })).then(one, one); else one(); } catch (e) { one(); }
     // musique de l'accueil : prête à jouer
     try { var m = new Audio(); m.preload = 'auto'; var ok = false; m.oncanplaythrough = function () { if (!ok) { ok = true; one(); } }; m.onerror = function () { if (!ok) { ok = true; one(); } }; m.src = 'assets/snd/musique_accueil.mp3'; m.load(); setTimeout(function () { if (!ok) { ok = true; one(); } }, 5000); } catch (e) { one(); }
-    setTimeout(fin, 12000);
+    setTimeout(fin, 8000);
   }
   function intro() {
     var pe = $('perso');
@@ -631,10 +632,35 @@
 
   /* ---------- télécommande ---------- */
   function quitApp() { try { tizen.application.getCurrentApplication().exit(); } catch (x) {} }
-  document.addEventListener('visibilitychange', function () { if (document.hidden) quitApp(); });
-  document.addEventListener('webkitvisibilitychange', function () { if (document.webkitHidden) quitApp(); });
+  // multitâche : quand on passe à une autre appli, on met seulement la musique en pause ; au retour, tout reprend
+  var wasMuted = false;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { wasMuted = A.muted(); A.mute(true); }
+    else { if (!wasMuted) A.mute(false); netState(navigator.onLine !== false && netOk); }
+  });
+  // coupure d'Internet : message sur la télé, et reprise automatique au retour du réseau
+  var netOk = true, netT = null;
+  function netState(ok) {
+    netOk = ok; clearTimeout(netT);
+    if (ok) { $('offline').classList.add('hide'); return; }
+    netT = setTimeout(function () { if (!netOk) $('offline').classList.remove('hide'); }, 3000);
+  }
+  addEventListener('offline', function () { netState(false); });
+  addEventListener('online', function () { netState(true); });
+  // fenêtre « Quitter Wahid ? »
+  var exitSel = 1;
+  function exitOpen() { exitSel = 1; $('exitBox').classList.remove('hide'); exitDraw(); }
+  function exitClose() { $('exitBox').classList.add('hide'); }
+  function exitIsOpen() { return !$('exitBox').classList.contains('hide'); }
+  function exitDraw() { $('exYes').classList.toggle('on', exitSel === 0); $('exNo').classList.toggle('on', exitSel === 1); }
   addEventListener('keydown', function (e) {
     var k = e.keyCode;
+    if (exitIsOpen()) {
+      if (k === 37 || k === 39) { exitSel = 1 - exitSel; exitDraw(); }
+      else if (k === 13) { if (exitSel === 0) quitApp(); else exitClose(); }
+      else if (k === 10009 || k === 8) exitClose();
+      return;
+    }
     if (k === 13) { if (G.phase === 'lobby' && (G.players.length + G.set.bots) >= 1) startGame(); else if (G.phase === 'over') backToLobby(); else if (G.phase === 'roundEnd') nextRound(); }
     if (G.phase === 'lobby') {
       if (k === 38) setOpt('bots', G.set.bots + 1); else if (k === 40) setOpt('bots', G.set.bots - 1);
@@ -643,7 +669,7 @@
     }
     if (k === 10252 || k === 415 || k === 19 || k === 77) { var mu = A.mute(); toast(mu ? 'Musique coupée' : 'Musique remise'); }
     if (k === 10009 || k === 8) {
-      if (G.phase === 'lobby') return quitApp();
+      if (G.phase === 'lobby') return exitOpen();
       if (G.phase === 'over') return backToLobby();
       if (Date.now() - (G.backAt || 0) < 3000) { G.backAt = 0; return stopGame(); }
       G.backAt = Date.now(); toast('Appuie encore sur Retour pour arrêter la partie');

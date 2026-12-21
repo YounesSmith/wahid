@@ -155,3 +155,13 @@ html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; backgro
 #podTitle { font: 400 88px Aladin, Cinzel, serif; letter-spacing: 1px; }
 #podNames .pn b { font: 400 64px Aladin, Cinzel, serif; letter-spacing: 1px; }
 #podTitles .titles b { font: 400 32px Aladin, Cinzel, serif; letter-spacing: .5px; }
+
+/* fenêtres : réseau coupé, quitter */
+#offline, #exitBox { position: absolute; inset: 0; z-index: 95; background: rgba(5,10,25,.72); display: flex; align-items: center; justify-content: center; }
+#offline.hide, #exitBox.hide { display: none; }
+#offline .box, #exitBox .box { min-width: 760px; padding: 44px 60px; border-radius: 28px; background: linear-gradient(180deg, #14245a, #0b1533); border: 4px solid #c99a3a; box-shadow: 0 0 0 4px rgba(201,154,58,.25), 0 30px 60px rgba(0,0,0,.6); text-align: center; }
+#offline b, #exitBox b { display: block; font: 900 56px Cinzel, serif; color: #ffd76a; margin-bottom: 18px; }
+#offline span { font: 700 30px Montserrat; color: #f3e3c0; }
+#exitBox .btns { display: flex; justify-content: center; gap: 40px; margin-top: 10px; }
+#exitBox .btns span { min-width: 220px; padding: 16px 0; border-radius: 40px; font: 900 40px Cinzel, serif; color: #f3d38a; border: 3px solid #c99a3a; }
+#exitBox .btns span.on { background: linear-gradient(180deg, #ffe08a, #e2a52c); color: #4a2a0a; box-shadow: 0 0 30px rgba(255,215,106,.7); }
