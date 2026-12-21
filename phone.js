@@ -72,6 +72,10 @@
         if (m.s === 'oops') { lastSeq = m.seq || lastSeq; vib([120, 60, 120]); toast('Carte interdite ! Tu pioches ' + m.k + ' cartes'); return; }
         lastSeq = m.seq || lastSeq; gotView = true;
         var prev = V; V = m; recvAt = Date.now();
+        // on ne redessine que si quelque chose a vraiment changé (sinon Chrome perd les appuis en cours)
+        var key = viewKey(m);
+        if (prev && key === lastKey && screenShown === m.s) return;
+        lastKey = key;
         render(prev);
       }
     });
@@ -82,7 +86,10 @@
 
   /* ---------- écrans ---------- */
   var S = {};
+  var lastKey = '', screenShown = '';
+  function viewKey(m) { var c = {}; for (var k in m) if (k !== 'seq' && k !== 'left' && k !== 't') c[k] = m[k]; return JSON.stringify(c); }
   function render(prev) {
+    screenShown = V ? V.s : '';
     if (!room) return renderCode();
     if (!V) { app.innerHTML = '<img class="logo" src="' + UI + 'logo.webp" alt=""><div class="frame"><h2>Connexion…</h2><p class="sub">Recherche de la partie <b>' + esc(room) + '</b></p></div>'; return; }
     clearTimers(); document.body.classList.remove('myturn');
@@ -206,4 +213,40 @@
   window.__V = function () { return V; };
   if (room) connect();
   render();
+  /* ---------- appuis fiables (Chrome) et pas de zoom ---------- */
+  // Wahid et Contre Wahid partent dès que le doigt touche l'écran.
+  // Les autres boutons partent quand le doigt se relève sans avoir glissé, même si l'écran a été redessiné entre-temps.
+  var FAST = { wahid: 1, contre: 1 }, down = null, skipClick = 0;
+  function tapTarget(t) { return t && t.closest ? t.closest('button, .card, [data-c], [data-k], #ph') : null; }
+  function fire(el) { if (el && !el.disabled && typeof el.onclick === 'function') { skipClick = Date.now(); el.onclick(); } }
+  document.addEventListener('pointerdown', function (e) {
+    if (e.isPrimary === false) return;
+    var el = tapTarget(e.target); if (!el) { down = null; return; }
+    if (FAST[el.id]) { e.preventDefault(); down = null; el.classList.add('pressed'); setTimeout(function () { el.classList.remove('pressed'); }, 150); fire(el); return; }
+    down = { id: el.id, cid: el.getAttribute('data-id'), c: el.getAttribute('data-c'), k: el.getAttribute('data-k'), v: el.getAttribute('data-v'), el: el, x: e.clientX, y: e.clientY, t: Date.now() };
+  }, { passive: false });
+  document.addEventListener('pointermove', function (e) { if (down && (Math.abs(e.clientX - down.x) > 12 || Math.abs(e.clientY - down.y) > 12)) down = null; });
+  document.addEventListener('pointercancel', function () { down = null; });
+  document.addEventListener('pointerup', function (e) {
+    var d = down; down = null; if (!d || Date.now() - d.t > 1500) return;
+    if (Math.abs(e.clientX - d.x) > 12 || Math.abs(e.clientY - d.y) > 12) return;
+    var el = d.el;
+    if (!document.body.contains(el)) { // l'écran a été redessiné : on retrouve le même bouton
+      el = d.id ? document.getElementById(d.id)
+        : d.cid ? document.querySelector('[data-id="' + d.cid + '"]')
+        : d.k ? document.querySelector('[data-k="' + d.k + '"][data-v="' + d.v + '"]')
+        : d.c ? document.querySelector('[data-c="' + d.c + '"]') : null;
+    }
+    if (el && el.tagName !== 'INPUT') { if (el.id === 'ph') return; e.preventDefault(); fire(el); }
+  });
+  // le clic normal qui suit est ignoré (sinon l'action partirait deux fois)
+  document.addEventListener('click', function (e) {
+    if (Date.now() - skipClick < 700 && tapTarget(e.target)) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  // pas de zoom : double appui et pincement bloqués
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  var lastEnd = 0;
+  document.addEventListener('touchend', function (e) { var n = Date.now(); if (n - lastEnd < 350 && !(e.target && e.target.closest && e.target.closest('input, textarea'))) e.preventDefault(); lastEnd = n; }, { passive: false });
 })();
