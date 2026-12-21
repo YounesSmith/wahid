@@ -107,3 +107,12 @@ body.myturn .bar { animation: barPulse 1.2s ease-in-out infinite; }
 /* pas de zoom au double appui, appuis immédiats */
 html, body, button, .card { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button.pressed, #wahid.pressed, #contre.pressed { transform: scale(.92); filter: brightness(1.3); }
+
+/* confidentialité */
+.priv { font-size: 12px; line-height: 1.45; color: #c9bfa6; margin: 14px 4px 0; text-align: center; }
+.priv a { color: #ffd76a; text-decoration: underline; }
+.btn.link { display: block; margin-left: auto; margin-right: auto; font-family: Montserrat, sans-serif; text-transform: none; letter-spacing: 0; background: none; border: 0; box-shadow: none; color: #f0b8b8; font-size: 13px; text-decoration: underline; padding: 6px; margin-top: 4px; width: auto; }
+#privAsk { position: fixed; inset: 0; z-index: 60; background: rgba(5,10,25,.82); display: flex; align-items: center; justify-content: center; padding: 18px; }
+#privAsk .frame { max-width: 380px; width: 100%; }
+#privAsk .sub { text-align: left; line-height: 1.5; }
+#privAsk .btn { margin-top: 10px; }

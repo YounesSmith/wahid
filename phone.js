@@ -57,6 +57,24 @@
     if (photoState === 'send' || photoState === 'prep') return '<p class="phst">Envoi à la télé…</p>';
     return '';
   }
+  // confidentialité : accord avant la première photo, suppression possible à tout moment
+  var PV = YF.PRIV;
+  function privLine() { return '<p class="priv">' + PV.join + ' <a href="confidentialite.html" target="_blank" rel="noopener">' + PV.link + '</a></p>'; }
+  function delBtn() { return myPhoto ? '<button class="btn link" id="phDel">' + PV.del + '</button>' : ''; }
+  function askPhoto(cb) {
+    if (ls('wh_photo_ok') === '1') return takePhoto(cb);
+    var o = document.createElement('div'); o.id = 'privAsk';
+    o.innerHTML = '<div class="frame"><h2>' + PV.askT + '</h2><p class="sub">' + PV.ask + '</p><button class="btn" id="paYes">' + PV.yes + '</button><button class="btn ghost" id="paNo">' + PV.no + '</button><p class="priv"><a href="confidentialite.html" target="_blank" rel="noopener">' + PV.link + '</a></p></div>';
+    document.body.appendChild(o);
+    var close = function () { if (o.parentNode) o.parentNode.removeChild(o); };
+    $('paYes').onclick = function () { ls('wh_photo_ok', '1'); close(); takePhoto(cb); };
+    $('paNo').onclick = close;
+  }
+  function delPhoto(after) {
+    clearInterval(photoTry); myPhoto = ''; photoState = '';
+    try { localStorage.removeItem('wh_photo'); localStorage.removeItem('wh_photo_ok'); } catch (e) {}
+    act('photo', { photo: null }); toast(PV.deleted); after();
+  }
   function photoHTML() { return '<div class="selfie">' + (myPhoto ? '<img src="' + myPhoto + '" alt="">' : '<span>📷</span>') + '</div>'; }
   var net = null, T = '', V = null, lastSeq = 0, gotView = false, recvAt = 0, timers = [];
   function act(t, o) { o = o || {}; o.t = t; o.pid = pid; if (net) net.publish(T + 'tv', o); }
@@ -100,8 +118,9 @@
     $('go').onclick = function () { var c = $('code').value.trim().toUpperCase(); if (c.length === 5) { room = c; history.replaceState(null, '', '?r=' + c); connect(); render(); } };
   }
   S.join = function () {
-    app.innerHTML = '<img class="logo" src="' + UI + 'logo.webp" alt=""><div class="frame">' + photoHTML() + '<button class="btn ghost" id="ph">' + (myPhoto ? 'Changer ma photo' : 'Prends-toi en photo (facultatif)') + '</button><input class="inp" id="nm" maxlength="14" placeholder="Ton prénom" value="' + esc(myName) + '" style="margin-top:12px"><button class="btn" id="join">Rejoindre</button></div><p class="sub">Partie ' + esc(room) + '</p>';
-    $('ph').onclick = function () { var n = $('nm').value; var f = function () { myName = n; S.join(); $('nm').value = n; }; f.busy = function () {}; takePhoto(f); };
+    app.innerHTML = '<img class="logo" src="' + UI + 'logo.webp" alt=""><div class="frame">' + photoHTML() + '<button class="btn ghost" id="ph">' + (myPhoto ? 'Changer ma photo' : 'Prends-toi en photo (facultatif)') + '</button><input class="inp" id="nm" maxlength="14" placeholder="Ton prénom" value="' + esc(myName) + '" style="margin-top:12px"><button class="btn" id="join">Rejoindre</button>' + delBtn() + privLine() + '</div><p class="sub">Partie ' + esc(room) + '</p>';
+    $('ph').onclick = function () { var n = $('nm').value; var f = function () { myName = n; S.join(); $('nm').value = n; }; f.busy = function () {}; askPhoto(f); };
+    if ($('phDel')) $('phDel').onclick = function () { var n = $('nm').value; myName = n; delPhoto(function () { S.join(); }); };
     var go = function () { var n = $('nm').value.trim(); if (!n) return toast('Écris ton prénom'); myName = n; ls('wh_name', n); act('join', { name: n, photo: myPhoto || null }); app.innerHTML = '<img class="logo" src="' + UI + 'logo.webp" alt=""><div class="frame"><h2>Connexion…</h2></div>'; };
     $('join').onclick = go; $('nm').onkeydown = function (e) { if (e.key === 'Enter') go(); };
   };
@@ -116,7 +135,7 @@
   S.lobby = function () {
     if (!myPhoto && V.me && V.me.ph && !S.lobby.asked) { S.lobby.asked = 1; act('getphoto'); }
     var v = V, s = v.set, h = '<img class="logo" src="' + UI + 'logo.webp" alt="">';
-    h += '<div class="frame">' + photoHTML() + photoStatus() + '<h2>Salut ' + esc(v.me.name) + ' !</h2><button class="btn ghost" id="ph">' + (myPhoto ? 'Changer ma photo' : 'Ajouter ma photo') + '</button>' + chips(v.players);
+    h += '<div class="frame">' + photoHTML() + photoStatus() + '<h2>Salut ' + esc(v.me.name) + ' !</h2><button class="btn ghost" id="ph">' + (myPhoto ? 'Changer ma photo' : 'Ajouter ma photo') + '</button>' + delBtn() + chips(v.players);
     if (s.mode === 'duo') h += '<div class="teamPick"><button class="g' + (v.me.team === 0 ? ' on' : '') + '" id="tg">Équipe Émeraude</button><button class="b' + (v.me.team === 1 ? ' on' : '') + '" id="tb">Équipe Bleue</button></div>';
     h += '</div>';
     if (v.me.host) {
@@ -128,11 +147,13 @@
         '<div class="opt">Manches<div class="seg">' + [1, 3, 5].map(function (r) { return '<button data-k="rounds" data-v="' + r + '" class="' + (s.rounds === r ? 'on' : '') + '">' + r + '</button>'; }).join('') + '</div></div>' +
         '<button class="btn" id="start">Lancer la partie</button></div>';
     } else h += '<div class="frame"><img class="lantern" src="' + UI + 'perso2.webp" alt="" style="width:110px"><p class="sub">En attente que l\'hôte lance la partie…</p></div>';
+    h += privLine();
     app.innerHTML = h;
     Array.prototype.forEach.call(app.querySelectorAll('[data-k]'), function (b) { b.onclick = function () { var k = b.getAttribute('data-k'), val = b.getAttribute('data-v'); act('set', { k: k, v: k === 'chrono' ? val === '1' : val }); vib(15); }; });
     if ($('bm')) { $('bm').onclick = function () { act('set', { k: 'bots', v: s.bots - 1 }); }; $('bp').onclick = function () { act('set', { k: 'bots', v: Math.min(v.maxBots, s.bots + 1) }); }; }
     var tp = function () { sendPhoto(); S.lobby(); }; tp.busy = function () { S.lobby(); };
-    $('ph').onclick = function () { takePhoto(tp); };
+    $('ph').onclick = function () { askPhoto(tp); };
+    if ($('phDel')) $('phDel').onclick = function () { delPhoto(function () { S.lobby(); }); };
     if ($('start')) $('start').onclick = function () { vib([30, 40, 30]); act('start'); };
     if ($('tg')) { $('tg').onclick = function () { if (v.me.team !== 0) act('team'); }; $('tb').onclick = function () { if (v.me.team !== 1) act('team'); }; }
   };

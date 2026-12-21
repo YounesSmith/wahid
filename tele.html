@@ -19,6 +19,7 @@
     <div id="qrTxt"><b>Scanne pour jouer</b><span>ou code <i id="roomCode">-----</i></span></div>
     <div id="lobbyPlayers"></div>
     <div id="lobbyInfo"></div>
+    <div id="privHint"></div>
   </div>
 
   <!-- réglages (miroir du téléphone de l'hôte) -->
@@ -62,10 +63,12 @@
   <div id="toast"></div>
   <div id="net"></div>
   <div id="offline" class="hide"><div class="box"><b>Connexion Internet perdue</b><span>Vérifie la connexion de la télé. La partie reprendra dès que le réseau revient.</span></div></div>
+  <div id="privBox" class="hide"><div class="box"><b id="privT"></b><div id="privTxt"></div><small id="privK"></small></div></div>
   <div id="exitBox" class="hide"><div class="box"><b>Quitter Wahid ?</b><div class="btns"><span id="exYes">Oui</span><span id="exNo" class="on">Non</span></div></div></div>
 </div>
 <script src="shared/config.js"></script>
 <script src="shared/i18n.js"></script>
+<script src="shared/privacy.js"></script>
 <script src="shared/net.js"></script>
 <script src="shared/qrcode.js"></script>
 <script src="shared/audio.js"></script>

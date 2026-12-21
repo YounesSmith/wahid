@@ -653,8 +653,21 @@
   function exitClose() { $('exitBox').classList.add('hide'); }
   function exitIsOpen() { return !$('exitBox').classList.contains('hide'); }
   function exitDraw() { $('exYes').classList.toggle('on', exitSel === 0); $('exNo').classList.toggle('on', exitSel === 1); }
+  // fenêtre « Confidentialité » (touche bleue, INFO ou P)
+  var PV = YF.PRIV;
+  $('privHint').textContent = PV.hint; $('privT').textContent = PV.title; $('privK').textContent = PV.keys;
+  $('privTxt').innerHTML = PV.full.map(function (x) { return '<h3>' + x[0] + '</h3><p>' + x[1] + '</p>'; }).join('');
+  function privIsOpen() { return !$('privBox').classList.contains('hide'); }
+  function privOpen() { $('privBox').classList.remove('hide'); $('privTxt').scrollTop = 0; }
+  function privClose() { $('privBox').classList.add('hide'); }
   addEventListener('keydown', function (e) {
     var k = e.keyCode;
+    if (privIsOpen()) {
+      if (k === 38) $('privTxt').scrollTop -= 120; else if (k === 40) $('privTxt').scrollTop += 120;
+      else if (k === 10009 || k === 8 || k === 13 || k === 406 || k === 457 || k === 80) privClose();
+      e.preventDefault(); return;
+    }
+    if (k === 406 || k === 457 || k === 80) { if (!exitIsOpen() && (G.phase === 'lobby' || G.phase === 'over')) privOpen(); return; }
     if (exitIsOpen()) {
       if (k === 37 || k === 39) { exitSel = 1 - exitSel; exitDraw(); }
       else if (k === 13) { if (exitSel === 0) quitApp(); else exitClose(); }
@@ -675,7 +688,7 @@
       G.backAt = Date.now(); toast('Appuie encore sur Retour pour arrêter la partie');
     }
   });
-  try { ['MediaPlayPause', 'MediaPlay', 'MediaPause'].forEach(function (n) { tizen.tvinputdevice.registerKey(n); }); } catch (x) {}
+  try { ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'ColorF3Blue', 'Info'].forEach(function (n) { tizen.tvinputdevice.registerKey(n); }); } catch (x) {}
 
   A.preload(['the_verse', 'oud1', 'oud2', 'oud3', 'darb_dum', 'darb_tek', 'darb_phrase', 'darb_roll', 'pose1', 'pose2', 'pose3', 'pose4', 'pioche1', 'pioche2', 'pioche3', 'melange', 'distrib', 'voix_wahid', 'voix_contre', 'rate', 'tic', 'whoosh', 'clic']);
   drawSettings(); preloadAll(intro);
